@@ -57,24 +57,21 @@ function extractJsonLd() { return extractJsonLdFromDoc(document); }
 // The extension content script does the same — stays on page 1 and fetches all
 // subsequent pages, parsing JSON-LD from each server-sent HTML response.
 async function extractLowesAllPages(sendProgress) {
-  // Mirrors the bookmarklet (v1.2.15) exactly:
-  // - Always fetch via HTTP from page 0 (Nao=0) so the correct server HTML is used
-  //   regardless of which page the user is currently viewing.
-  // - Deduplicate by SKU (id), same as bookmarklet's `if(p.sku && !seen[p.sku])`.
-  // - 450ms delay between pages to match bookmarklet timing.
+  // Strategy: follow the actual Next pagination link from each server-rendered page.
+  // This is self-correcting regardless of whether Lowe's uses Nao=, offset=, etc.
+  // Falls back to Nao= URL construction if no Next link is found in the HTML.
   const seen = new Set();
   const all  = [];
 
-  // Build base URL with Nao stripped — set it fresh each fetch (same as bookmarklet template)
-  const base = new URL(location.href);
-  base.searchParams.delete('Nao');
-  const step = parseInt(base.searchParams.get('Nrpp') || '24', 10);
+  // Strip any existing pagination params so we always start from page 1
+  const startUrl = new URL(location.href);
+  ['Nao', 'offset', 'start'].forEach(k => startUrl.searchParams.delete(k));
+  let nextUrl = startUrl.toString();
 
   for (let page = 0; page < 40; page++) {
-    if (page > 0) await sleep(450); // polite delay before pages 2+ (bookmarklet uses 450ms)
+    if (page > 0) await sleep(450); // 450ms between pages (matches bookmarklet timing)
 
-    base.searchParams.set('Nao', String(page * step));
-    const html = await fetch(base.toString(), { credentials: 'include' })
+    const html = await fetch(nextUrl, { credentials: 'include' })
       .then(r => r.text())
       .catch(() => null);
 
@@ -86,16 +83,76 @@ async function extractLowesAllPages(sendProgress) {
 
     let added = 0;
     prods.forEach(p => {
-      // Deduplicate by SKU, exactly like the bookmarklet
-      const key = p.id || p.url;
+      const key = p.id || p.url; // SKU-first dedup, matches bookmarklet
       if (key && !seen.has(key)) { seen.add(key); all.push(p); added++; }
     });
-    if (added === 0) break; // All dupes — end of unique products
+    if (added === 0) break;
 
     if (sendProgress) await sendProgress(all.slice(-added));
+
+    // Find next page URL from the fetched HTML (follow actual pagination links)
+    const found = findNextInDoc(doc, nextUrl);
+    if (!found) {
+      // Fallback: construct Nao= URL (bookmarklet approach)
+      const step = parseInt(startUrl.searchParams.get('Nrpp') || '24', 10);
+      const u = new URL(nextUrl);
+      const nao = parseInt(u.searchParams.get('Nao') || '0', 10);
+      u.searchParams.set('Nao', String(nao + step));
+      const fallback = u.toString();
+      if (fallback === nextUrl) break;
+      nextUrl = fallback;
+    } else {
+      nextUrl = found;
+    }
   }
 
   return all;
+}
+
+// Extract the "Next page" href from a DOMParser document (server-rendered HTML).
+function findNextInDoc(doc, currentUrl) {
+  // Standard SEO pagination link
+  const rel = doc.querySelector('link[rel="next"]');
+  if (rel && rel.getAttribute('href')) {
+    try { return new URL(rel.getAttribute('href'), location.origin).href; } catch {}
+  }
+  // Aria-label selectors (most reliable for SPA pages)
+  for (const sel of [
+    'a[aria-label="next page" i]',
+    'a[aria-label="Next page" i]',
+    'a[aria-label="Next" i]',
+    '[data-testid*="pagination-next"] a',
+    '[class*="pagination"] a[class*="next" i]',
+    'li.next > a',
+    'a[rel="next"]',
+  ]) {
+    const el = doc.querySelector(sel);
+    if (el && el.getAttribute('aria-disabled') !== 'true' && !el.hasAttribute('disabled')) {
+      const href = el.getAttribute('href');
+      if (href) {
+        try {
+          const url = new URL(href, location.origin).href;
+          if (url !== currentUrl) return url;
+        } catch {}
+      }
+    }
+  }
+  // Generic Next text fallback
+  for (const a of doc.querySelectorAll('a[href]')) {
+    if (a.getAttribute('aria-disabled') === 'true' || a.hasAttribute('disabled')) continue;
+    const text  = (a.textContent || '').trim();
+    const label = (a.getAttribute('aria-label') || '').toLowerCase();
+    if (text === 'Next' || text === '›' || text === '»' || label === 'next page') {
+      const href = a.getAttribute('href');
+      if (href) {
+        try {
+          const url = new URL(href, location.origin).href;
+          if (url !== currentUrl) return url;
+        } catch {}
+      }
+    }
+  }
+  return null;
 }
 
 function extractLowes() {
