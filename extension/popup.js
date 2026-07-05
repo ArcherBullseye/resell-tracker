@@ -1,13 +1,15 @@
 const SUPPORTED = { lowes: "Lowe's", tractorsupply: 'TSC', homedepot: 'Home Depot', walmart: 'Walmart' };
 
 const $ = id => document.getElementById(id);
-const statusEl = $('status');
-const scanBtn  = $('scan-btn');
-const autoBtn  = $('auto-btn');
-const dlBtn    = $('download-btn');
-const clearBtn = $('clear-btn');
-const badge    = $('site-badge');
-const countEl  = $('buffer-count');
+const statusEl  = $('status');
+const scanBtn   = $('scan-btn');
+const autoBtn   = $('auto-btn');
+const sendBtn   = $('send-btn');
+const dlBtn     = $('download-btn');
+const clearBtn  = $('clear-btn');
+const badge     = $('site-badge');
+const countEl   = $('buffer-count');
+const serverInp = $('server-url');
 
 function setStatus(msg, type = 'info') {
   statusEl.textContent = msg;
@@ -16,15 +18,24 @@ function setStatus(msg, type = 'info') {
 
 function updateCount(n) {
   countEl.textContent = n > 0 ? `${n} product${n === 1 ? '' : 's'} buffered` : 'Buffer empty';
+  sendBtn.disabled = n === 0;
+  sendBtn.textContent = n > 0 ? `📤 Send to App (${n})` : '📤 Send to App';
   dlBtn.disabled = n === 0;
-  dlBtn.textContent = n > 0 ? `⬇ Download File (${n} products)` : '⬇ Download File';
   clearBtn.style.display = n > 0 ? 'inline' : 'none';
 }
 
-// Load buffer count on open; also check if an auto-scan is running
-chrome.runtime.sendMessage({ type: 'GET_COUNT' }, r => updateCount(r?.count || 0));
-chrome.storage.local.get('autoScanning', ({ autoScanning }) => {
+// Load server URL + buffer count on open; also check if an auto-scan is running
+chrome.storage.local.get(['serverUrl', 'autoScanning'], ({ serverUrl, autoScanning }) => {
+  if (serverUrl) serverInp.value = serverUrl;
   if (autoScanning) showScanning();
+});
+chrome.runtime.sendMessage({ type: 'GET_COUNT' }, r => updateCount(r?.count || 0));
+
+$('save-server').addEventListener('click', () => {
+  const url = serverInp.value.trim().replace(/\/+$/, '');
+  chrome.storage.local.set({ serverUrl: url }, () => {
+    setStatus(url ? `✓ App URL saved: ${url}` : 'App URL cleared.', url ? 'ok' : 'info');
+  });
 });
 
 function showScanning() {
@@ -75,7 +86,7 @@ scanBtn.addEventListener('click', () => {
       return;
     }
     updateCount(result.total);
-    setStatus(`✓ Added ${result.added} (${result.total} total).\nScan more or download when done.`, 'ok');
+    setStatus(`✓ Added ${result.added} (${result.total} total).\nScan more or send to the app when done.`, 'ok');
   });
 });
 
@@ -121,7 +132,7 @@ const poller = setInterval(() => {
       clearScanningState();
       chrome.runtime.sendMessage({ type: 'GET_COUNT' }, r => {
         updateCount(r?.count || 0);
-        setStatus(`✓ Scan complete — ${r?.count || 0} products buffered.\nClick Download when ready.`, 'ok');
+        setStatus(`✓ Scan complete — ${r?.count || 0} products buffered.\nClick Send to App when ready.`, 'ok');
       });
     }
   });
@@ -129,6 +140,23 @@ const poller = setInterval(() => {
 
 window.addEventListener('unload', () => clearInterval(poller));
 
+// Send buffer to the Resell Tracker server
+sendBtn.addEventListener('click', () => {
+  sendBtn.disabled = true;
+  setStatus('Sending to app…', 'info');
+  chrome.runtime.sendMessage({ type: 'SEND_TO_SERVER' }, result => {
+    if (!result?.ok) {
+      setStatus('Send failed: ' + (result?.error || 'Unknown'), 'err');
+      sendBtn.disabled = false;
+      return;
+    }
+    updateCount(0);
+    const dealNote = result.deals > 0 ? `\n🔥 ${result.deals} deal alert${result.deals === 1 ? '' : 's'} sent to Telegram!` : '';
+    setStatus(`✓ Sent ${result.sent} products to Resell Tracker.\nBrowse them in the 🔥 Deals tab.${dealNote}`, 'ok');
+  });
+});
+
+// Legacy: download buffer as a JSON file
 dlBtn.addEventListener('click', () => {
   dlBtn.disabled = true;
   chrome.runtime.sendMessage({ type: 'DOWNLOAD_AND_CLEAR' }, result => {

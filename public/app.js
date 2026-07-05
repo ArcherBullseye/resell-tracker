@@ -1,4 +1,4 @@
-let currentTab = 'all';
+let currentTab = 'inventory';
 let deleteTargetId = null;
 let modalDeleteId = null;
 let allItemsCache = [];
@@ -210,19 +210,21 @@ function switchTab(el, tab) {
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   el.classList.add('active');
   const analyticsPanel = document.getElementById('analytics-panel');
+  const dealsPanel     = document.getElementById('deals-panel');
   const itemsContainer = document.querySelector('.items-container');
+
+  analyticsPanel.style.display = tab === 'analytics' ? 'block' : 'none';
+  dealsPanel.style.display     = tab === 'deals'     ? 'block' : 'none';
+  itemsContainer.style.display = (tab === 'analytics' || tab === 'deals') ? 'none' : '';
+
   if (tab === 'analytics') {
-    itemsContainer.style.display = 'none';
-    analyticsPanel.style.display = 'block';
     loadAnalytics();
+  } else if (tab === 'deals') {
+    loadDeals();
+  } else if (tab === 'attention') {
+    loadAttentionItems();
   } else {
-    analyticsPanel.style.display = 'none';
-    itemsContainer.style.display = '';
-    if (tab === 'attention') {
-      loadAttentionItems();
-    } else {
-      loadItems(tab);
-    }
+    loadItems(tab);
   }
 }
 
@@ -632,6 +634,7 @@ async function confirmDelete() {
 async function openScanner() {
   document.getElementById('scanner-panel').style.display = 'flex';
   document.body.style.overflow = 'hidden';
+  loadWatches();
 }
 
 function closeScanner() {
@@ -1185,6 +1188,8 @@ async function openSettings(tab = 'api') {
     ? `<span class="key-ok">&#10003; Chat ID: ${data.TELEGRAM_CHAT_ID}</span>`
     : '<span class="key-missing">&#9675; Not set</span>';
   document.getElementById('tg-test-result').innerHTML = '';
+  document.getElementById('setting-deal-min-disc').value = data.DEAL_MIN_DISCOUNT || '';
+  document.getElementById('setting-deal-min-drop').value = data.DEAL_MIN_DROP || '';
 
   // Apify tab
   if (data.APIFY_TOKEN?.configured) {
@@ -1226,6 +1231,9 @@ async function saveSettings() {
   if (tgChatId)   body.TELEGRAM_CHAT_ID   = tgChatId;
   if (apifyToken) body.APIFY_TOKEN        = apifyToken;
   if (tscStore)   body.TSC_STORE_NUMBER   = tscStore;
+  // Always send thresholds so clearing the field resets to the default
+  body.DEAL_MIN_DISCOUNT = document.getElementById('setting-deal-min-disc').value.trim();
+  body.DEAL_MIN_DROP     = document.getElementById('setting-deal-min-drop').value.trim();
 
   if (Object.keys(body).length === 0) { closeSettings(); return; }
   await api('/api/settings', 'POST', body);

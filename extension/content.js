@@ -485,6 +485,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return;
   }
 
+  if (msg.type === 'RUN_WATCH_SCAN') {
+    // Scheduled scan of a watched page (tab opened by the background worker).
+    // Acknowledge immediately; products stream to the buffer via SEND_PRODUCTS
+    // and WATCH_SCAN_DONE tells the background to flush to the server.
+    const retailer = getRetailer();
+    if (retailer === 'unknown') {
+      sendResponse({ ok: false, error: 'Not a supported retailer page.' });
+      return;
+    }
+    sendResponse({ ok: true });
+    (async () => {
+      if (retailer === 'lowes') {
+        await extractLowesAllPages(async batch => { await sendBatch(batch, retailer); });
+      } else {
+        if (retailer === 'homedepot') await sleep(1500); // let Apollo cache settle
+        const { products } = await extractProducts();
+        if (products.length) await sendBatch(products, retailer);
+      }
+      chrome.runtime.sendMessage({ type: 'WATCH_SCAN_DONE' });
+    })().catch(() => chrome.runtime.sendMessage({ type: 'WATCH_SCAN_DONE' }));
+    return;
+  }
+
   if (msg.type === 'EXTRACT_AND_SEND') {
     // Manual single-page scan
     extractProducts().then(({ retailer, products }) => {

@@ -75,20 +75,34 @@
     .auto-btn:hover:not(:disabled) { background: #5040a0; }
     .auto-btn.scanning { background: #1e3a1e; color: #4caf80; animation: pulse 1.5s ease-in-out infinite; }
     @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
-    .download-btn {
+    .send-btn {
       width: 100%;
-      padding: 8px;
+      padding: 9px;
       background: #2d4070;
-      color: #e0e0e0;
+      color: #fff;
       border: none;
       border-radius: 6px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      margin-bottom: 6px;
+    }
+    .send-btn:disabled { background: #1e2a3a; color: #555; cursor: default; }
+    .send-btn:hover:not(:disabled) { background: #3a52a0; }
+    .download-link {
+      display: block;
+      width: 100%;
+      background: none;
+      border: none;
+      color: #667;
+      font-size: 10px;
+      text-decoration: underline;
+      cursor: pointer;
+      text-align: center;
       margin-bottom: 10px;
     }
-    .download-btn:disabled { background: #1e2a3a; color: #555; cursor: default; }
-    .download-btn:hover:not(:disabled) { background: #3a52a0; }
+    .download-link:hover { color: #99a; }
+    .download-link:disabled { color: #444; cursor: default; text-decoration: none; }
     .status {
       font-size: 12px;
       min-height: 36px;
@@ -101,6 +115,30 @@
     .status.ok   { color: #4caf80; }
     .status.err  { color: #f08080; }
     .status.info { color: #a0a8c0; }
+    .server-row { display: flex; gap: 5px; margin-bottom: 8px; }
+    .server-row input {
+      flex: 1;
+      background: #12122a;
+      border: 1px solid #2d2d4e;
+      border-radius: 5px;
+      color: #e0e0e0;
+      font-size: 11px;
+      padding: 6px 8px;
+      outline: none;
+    }
+    .server-row input:focus { border-color: #3a52a0; }
+    .server-row button {
+      background: #2d2d4e;
+      border: none;
+      color: #a0a8c0;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 0 10px;
+      cursor: pointer;
+    }
+    .server-row button:hover { background: #3a3a60; color: #fff; }
+    .section-label { font-size: 10px; color: #667; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 5px; }
     .hint { font-size: 10px; color: #666; margin-top: 4px; line-height: 1.4; }
   </style>
 </head>
@@ -119,9 +157,15 @@
       <button class="scan-btn" id="scan-btn" disabled title="Scan only this page">&#9654; This Page</button>
       <button class="auto-btn" id="auto-btn" disabled title="Follow pagination and scan all pages automatically">&#9889; All Pages</button>
     </div>
-    <button class="download-btn" id="download-btn" disabled>&#11015; Download File</button>
+    <button class="send-btn" id="send-btn" disabled>&#128228; Send to App</button>
+    <button class="download-link" id="download-btn" disabled>or download as file</button>
     <div class="status info" id="status">Detecting page…</div>
-    <div class="hint">&#9889; All Pages follows pagination automatically across all pages. Download when done, then upload in Resell Tracker &rarr; Scanner.</div>
+    <div class="section-label">App URL</div>
+    <div class="server-row">
+      <input type="text" id="server-url" placeholder="http://umbrel.local:3001" spellcheck="false" autocomplete="off" />
+      <button id="save-server">Save</button>
+    </div>
+    <div class="hint">With the app URL set, scans send straight to Resell Tracker, and pages you add as <strong>Watches</strong> in the app re-scan automatically while Chrome is open.</div>
   </div>
   <script src="popup.js"></script>
 </body>

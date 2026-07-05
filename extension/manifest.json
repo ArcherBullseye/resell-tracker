@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Resell Tracker Scanner",
-  "version": "1.1.0",
-  "description": "Scan retailer clearance pages — buffer across multiple sites, then download one file to upload into Resell Tracker.",
-  "permissions": ["activeTab", "scripting", "downloads", "storage"],
+  "version": "1.2.0",
+  "description": "Scan retailer clearance pages and send products straight to your Resell Tracker app — with scheduled auto-scans of watched pages.",
+  "permissions": ["activeTab", "scripting", "downloads", "storage", "alarms"],
   "host_permissions": [
     "https://*.lowes.com/*",
     "https://*.tractorsupply.com/*",

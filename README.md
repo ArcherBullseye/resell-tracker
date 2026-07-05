@@ -20,7 +20,20 @@ A self-hosted retail arbitrage tracker that runs on your **Umbrel home server**.
 - **Live profit preview** — see net profit before you save
 - **Dashboard** — total invested, total revenue, net profit across all items
 - **Inventory / Sold filter** — separate views for what you still hold vs. what's been flipped
+- **🔥 Deals tab** — every product scanned from retailer clearance pages, persisted with price history; filter by retailer/discount/price, compare to eBay, one-click add to tracker
+- **Deal scanner extension** — Chrome extension scans Lowe's, Home Depot, Tractor Supply, and Walmart listing pages and sends results straight to the app
+- **Auto-scan watches** — save clearance-page URLs with a schedule; the extension re-scans them automatically while Chrome is open
+- **Telegram deal alerts** — big discounts and price drops are pushed to your phone, deduped per product, with configurable thresholds
 - **100% local** — SQLite database, no accounts, no subscriptions
+
+### How hands-off scanning works
+
+Retailer sites block server-side scraping (bot detection), so the scans run in your browser where you already have a real session:
+
+1. Install the extension (`extension/` folder → Chrome → Load unpacked) and set its **App URL** to your server (e.g. `http://umbrel.local:3001`)
+2. In the app, open **Scanner → Auto-Scan Watches** and paste the clearance-page URLs you want monitored, with an interval
+3. While Chrome is running, the extension polls the server for due watches, opens each page in a background tab, scans every page of results, sends them in, and closes the tab
+4. The server stores everything in the **Deals** tab and sends a Telegram alert when a product's discount or price drop clears your thresholds (Settings → Telegram)
 
 ---
 
