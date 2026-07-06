@@ -1540,6 +1540,41 @@ textarea { resize: vertical; }
 .deal-ebay { min-height: 0; }
 .deal-ebay-loading { font-size: 11px; color: var(--text-dim); }
 
+/* ── Deal scoring row ───────────────────────────────────────────────────── */
+.deal-score {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 2px;
+  flex-wrap: wrap;
+}
+.deal-score-badge {
+  font-size: 12px;
+  font-weight: 800;
+  min-width: 26px;
+  text-align: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  color: #fff;
+}
+.score-hot  { background: var(--green); color: #04210f; }
+.score-ok   { background: var(--green-dim); color: var(--green); }
+.score-cold { background: var(--surface2); color: var(--text-dim); }
+.deal-net { font-size: 13px; font-weight: 700; }
+.deal-roi { font-size: 11px; color: var(--text-muted); }
+.deal-basis { font-size: 10px; color: var(--text-dim); margin-bottom: 2px; }
+.deal-basis.basis-sold { color: var(--green); }
+.deal-score-none { font-size: 10px; color: var(--text-dim); margin: 6px 0 2px; }
+.deal-score-link {
+  background: none;
+  border: none;
+  color: var(--accent-hover);
+  cursor: pointer;
+  font-size: 10px;
+  padding: 0;
+  text-decoration: underline;
+}
+
 /* ── Auto-scan watches ──────────────────────────────────────────────────── */
 .watches-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .watches-empty { color: var(--text-dim); font-size: 12px; padding: 6px 2px; }

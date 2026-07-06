@@ -22,6 +22,7 @@ A self-hosted retail arbitrage tracker that runs on your **Umbrel home server**.
 - **Dashboard** — total invested, total revenue, net profit across all items
 - **Inventory / Sold filter** — separate views for what you still hold vs. what's been flipped
 - **🔥 Deals tab** — every product scanned from retailer clearance pages, persisted with price history; filter by retailer/discount/price, compare to eBay, one-click add to tracker
+- **🎯 Deal scoring** — ranks buys by projected net profit × sell-through, with estimated net, ROI, and resale basis on every card; configurable marketplace fee and shipping estimate
 - **Deal scanner extension** — Chrome extension scans Lowe's, Home Depot, Tractor Supply, and Walmart listing pages and sends results straight to the app
 - **Auto-scan watches** — save clearance-page URLs with a schedule; the extension re-scans them automatically while Chrome is open
 - **Telegram deal alerts** — big discounts and price drops are pushed to your phone, deduped per product, with configurable thresholds

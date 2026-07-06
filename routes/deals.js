@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../lib/db');
+const { rescoreAll, applySoldComp } = require('../lib/deals');
 
 const router = express.Router();
 
@@ -17,6 +18,9 @@ router.get('/deals', (req, res) => {
   if (q) { where.push('(name LIKE @q OR model LIKE @q OR category LIKE @q)'); params.q = `%${q}%`; }
 
   const orderMap = {
+    score:      'buy_score IS NULL, buy_score DESC, last_seen DESC',
+    profit:     'est_profit IS NULL, est_profit DESC',
+    roi:        'roi IS NULL, roi DESC',
     discount:   'discount_pct IS NULL, discount_pct DESC, last_seen DESC',
     price_asc:  'now_price IS NULL, now_price ASC',
     price_desc: 'now_price IS NULL, now_price DESC',
@@ -41,6 +45,19 @@ router.get('/deals', (req, res) => {
   ).get();
 
   res.json({ deals, retailers, total: totals.total, hidden_count: totals.hidden || 0 });
+});
+
+// Recompute all scores from stored resale data + current fee/ship settings.
+router.post('/deals/rescore', (req, res) => {
+  const n = rescoreAll();
+  res.json({ ok: true, rescored: n });
+});
+
+// Ingest real eBay sold comps for one deal (posted by the browser extension).
+router.post('/deals/:id/comps', (req, res) => {
+  const row = applySoldComp(req.params.id, req.body || {});
+  if (!row) return res.status(400).json({ error: 'Invalid deal id or resale_price' });
+  res.json({ ok: true, deal: row });
 });
 
 router.post('/deals/:id/hide', (req, res) => {

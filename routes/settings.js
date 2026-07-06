@@ -20,6 +20,8 @@ router.get('/settings', (req, res) => {
   result.TSC_STORE_NUMBER   = getSetting('TSC_STORE_NUMBER');
   result.DEAL_MIN_DISCOUNT  = getSetting('DEAL_MIN_DISCOUNT');
   result.DEAL_MIN_DROP      = getSetting('DEAL_MIN_DROP');
+  result.DEAL_FEE_PCT       = getSetting('DEAL_FEE_PCT');
+  result.DEAL_SHIP_EST      = getSetting('DEAL_SHIP_EST');
   result.VERSION = VERSION;
   res.json(result);
 });
@@ -27,7 +29,8 @@ router.get('/settings', (req, res) => {
 router.post('/settings', (req, res) => {
   const allowed = [
     'EBAY_APP_ID', 'EBAY_CERT_ID', 'UPC_API_KEY', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID',
-    'APIFY_TOKEN', 'TSC_STORE_NUMBER', 'DEAL_MIN_DISCOUNT', 'DEAL_MIN_DROP'
+    'APIFY_TOKEN', 'TSC_STORE_NUMBER', 'DEAL_MIN_DISCOUNT', 'DEAL_MIN_DROP',
+    'DEAL_FEE_PCT', 'DEAL_SHIP_EST'
   ];
   const upsert = db.prepare(`
     INSERT INTO settings (key, value, updated_at)

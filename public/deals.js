@@ -90,6 +90,34 @@ function renderDealCard(d) {
     ? `<span class="deal-alerted" title="Telegram alert sent">&#128225;</span>`
     : '';
 
+  return renderScoreAndCard(d, badge, imgHtml, alertBadge, dropped);
+}
+
+// Projected economics row + resale basis line. est_profit is null until a
+// product has a resale basis (retailer was-price, or real eBay sold comps).
+function dealScoreHtml(d) {
+  if (d.est_profit == null) {
+    return `<div class="deal-score deal-score-none">No price basis yet &middot;
+      <button class="deal-score-link" onclick="dealEbayCheck(${d.id})">check eBay</button></div>`;
+  }
+  const profitCls = d.est_profit >= 0 ? 'profit-pos' : 'profit-neg';
+  const sold = d.resale_basis === 'sold';
+  const scoreCls = d.buy_score >= 25 ? 'score-hot' : d.buy_score > 0 ? 'score-ok' : 'score-cold';
+  const basis = sold
+    ? `eBay sold ~${fmt(d.resale_price)}` +
+      (d.sell_through != null ? ` &middot; ${Math.round(d.sell_through * 100)}% sold-through` : '') +
+      (d.sold_count ? ` (${d.sold_count})` : '')
+    : `est. vs retail ${d.resale_price != null ? fmt(d.resale_price) : '—'}`;
+  return `
+    <div class="deal-score">
+      <span class="deal-score-badge ${scoreCls}" title="Projected net profit × sell-through velocity">${Math.round(d.buy_score)}</span>
+      <span class="deal-net ${profitCls}">${d.est_profit >= 0 ? '+' : ''}${fmt(d.est_profit)} net</span>
+      ${d.roi != null ? `<span class="deal-roi">${d.roi}% ROI</span>` : ''}
+    </div>
+    <div class="deal-basis ${sold ? 'basis-sold' : 'basis-retail'}">${basis}</div>`;
+}
+
+function renderScoreAndCard(d, badge, imgHtml, alertBadge, dropped) {
   return `
     <div class="scan-card ${d.hidden ? 'deal-hidden' : ''}" id="deal-card-${d.id}">
       ${imgHtml}
@@ -101,6 +129,7 @@ function renderDealCard(d) {
           ${d.was_price ? `<span class="scan-was">${fmt(d.was_price)}</span>` : (dropped ? `<span class="scan-was">${fmt(d.prev_price)}</span>` : '')}
           <span class="scan-now">${d.now_price != null ? fmt(d.now_price) : '—'}</span>
         </div>
+        ${dealScoreHtml(d)}
         <div class="deal-meta">
           ${esc(RETAILER_NAMES[d.retailer] || d.retailer)} · seen ${fmtSeen(d.last_seen)} ${alertBadge}
         </div>

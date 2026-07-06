@@ -4,6 +4,7 @@ let modalDeleteId = null;
 let allItemsCache = [];
 let searchDebounce = null;
 let lastSearchLookup = null;
+let _lastScoring = { fee: '', ship: '' }; // fee/ship at settings-open, to detect changes
 
 const PLATFORM_FEES = {
   'eBay': 13.6, 'Mercari': 3, 'Facebook Marketplace': 0,
@@ -1270,6 +1271,9 @@ async function openSettings(tab = 'api') {
   document.getElementById('tg-test-result').innerHTML = '';
   document.getElementById('setting-deal-min-disc').value = data.DEAL_MIN_DISCOUNT || '';
   document.getElementById('setting-deal-min-drop').value = data.DEAL_MIN_DROP || '';
+  document.getElementById('setting-deal-fee-pct').value  = data.DEAL_FEE_PCT || '';
+  document.getElementById('setting-deal-ship-est').value = data.DEAL_SHIP_EST || '';
+  _lastScoring = { fee: data.DEAL_FEE_PCT || '', ship: data.DEAL_SHIP_EST || '' };
 
   // Apify tab
   if (data.APIFY_TOKEN?.configured) {
@@ -1313,12 +1317,22 @@ async function saveSettings() {
   if (tgChatId)   body.TELEGRAM_CHAT_ID   = tgChatId;
   if (apifyToken) body.APIFY_TOKEN        = apifyToken;
   if (tscStore)   body.TSC_STORE_NUMBER   = tscStore;
-  // Always send thresholds so clearing the field resets to the default
+  // Always send thresholds/scoring params so clearing a field resets to default
   body.DEAL_MIN_DISCOUNT = document.getElementById('setting-deal-min-disc').value.trim();
   body.DEAL_MIN_DROP     = document.getElementById('setting-deal-min-drop').value.trim();
+  const feePct  = document.getElementById('setting-deal-fee-pct').value.trim();
+  const shipEst = document.getElementById('setting-deal-ship-est').value.trim();
+  const scoringChanged = feePct !== (_lastScoring.fee ?? '') || shipEst !== (_lastScoring.ship ?? '');
+  body.DEAL_FEE_PCT  = feePct;
+  body.DEAL_SHIP_EST = shipEst;
 
   if (Object.keys(body).length === 0) { closeSettings(); return; }
   await api('/api/settings', 'POST', body);
+  // Re-score existing deals when the fee/shipping assumptions change
+  if (scoringChanged) {
+    try { await api('/api/deals/rescore', 'POST'); } catch {}
+    if (currentTab === 'deals') loadDeals();
+  }
   closeSettings();
   toast('Settings saved', 'success');
 }
