@@ -1,6 +1,7 @@
 const express = require('express');
 const fetch = require('node-fetch');
 const { getSetting } = require('../lib/db');
+const { browseSearch, itemPrice, shippingCost } = require('../lib/ebay');
 
 const router = express.Router();
 
@@ -32,79 +33,49 @@ router.get('/lookup/barcode', async (req, res) => {
   }
 });
 
+// Price stats from active eBay listings (Browse API). These are asking prices,
+// not sold prices — `basis: 'active'` flags that for the UI. Sold comps need
+// eBay's restricted Marketplace Insights API.
 router.get('/lookup/ebay', async (req, res) => {
   const { q } = req.query;
-  const appId = getSetting('EBAY_APP_ID');
-
-  if (!appId) return res.status(400).json({ error: 'eBay App ID not configured — add it in Settings.' });
-  if (!q)     return res.status(400).json({ error: 'q required' });
+  if (!q) return res.status(400).json({ error: 'q required' });
 
   try {
-    const params = new URLSearchParams({
-      'OPERATION-NAME': 'findCompletedItems',
-      'SERVICE-VERSION': '1.0.0',
-      'SECURITY-APPNAME': appId,
-      'RESPONSE-DATA-FORMAT': 'JSON',
-      'outputSelector': 'SellerInfo',
-      'keywords': q,
-      'itemFilter(0).name': 'SoldItemsOnly',
-      'itemFilter(0).value': 'true',
-      'sortOrder': 'EndTimeSoonest',
-      'paginationInput.entriesPerPage': '20'
-    });
+    const items = await browseSearch(q, { limit: 25 });
+    const prices = items.map(itemPrice).filter(p => p > 0);
+    if (prices.length === 0) return res.json({ found: false, count: 0, basis: 'active' });
 
-    const response = await fetch(`https://svcs.ebay.com/services/search/FindingService/v1?${params}`);
-    const data = await response.json();
-
-    const items = data?.findCompletedItemsResponse?.[0]?.searchResult?.[0]?.item || [];
-    if (items.length === 0) return res.json({ found: false, count: 0 });
-
-    const prices = items
-      .map(i => parseFloat(i.sellingStatus?.[0]?.currentPrice?.[0]?.['__value__'] || 0))
-      .filter(p => p > 0);
-
-    const avg  = prices.reduce((a, b) => a + b, 0) / prices.length;
+    const avg = prices.reduce((a, b) => a + b, 0) / prices.length;
 
     res.json({
-      found: true, count: prices.length,
+      found: true, count: prices.length, basis: 'active',
       avg: +avg.toFixed(2), low: +Math.min(...prices).toFixed(2), high: +Math.max(...prices).toFixed(2),
       recentSales: items.slice(0, 5).map(i => ({
-        title:   i.title?.[0],
-        price:   parseFloat(i.sellingStatus?.[0]?.currentPrice?.[0]?.['__value__'] || 0),
-        endTime: i.listingInfo?.[0]?.endTime?.[0],
-        itemUrl: i.viewItemURL?.[0]
+        title:   i.title,
+        price:   itemPrice(i),
+        condition: i.condition || null,
+        itemUrl: i.itemWebUrl || null
       }))
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const status = err.code === 'NO_CREDS' ? 400 : 502;
+    res.status(status).json({ error: err.message });
   }
 });
 
 router.get('/lookup/ebay/lowest', async (req, res) => {
   const { q } = req.query;
-  const appId = getSetting('EBAY_APP_ID');
-  if (!appId) return res.status(400).json({ error: 'eBay App ID not configured' });
-  if (!q)     return res.status(400).json({ error: 'q required' });
+  if (!q) return res.status(400).json({ error: 'q required' });
 
   try {
-    const params = new URLSearchParams({
-      'OPERATION-NAME':          'findItemsAdvanced',
-      'SERVICE-VERSION':         '1.0.0',
-      'SECURITY-APPNAME':        appId,
-      'RESPONSE-DATA-FORMAT':    'JSON',
-      'keywords':                q,
-      'sortOrder':               'PricePlusShippingLowest',
-      'paginationInput.entriesPerPage': '3'
-    });
-    const response = await fetch(`https://svcs.ebay.com/services/search/FindingService/v1?${params}`);
-    const data = await response.json();
-    const items = data?.findItemsAdvancedResponse?.[0]?.searchResult?.[0]?.item || [];
+    const items = await browseSearch(q, { limit: 5, sort: 'price' });
     if (!items.length) return res.json({ found: false });
-    const price    = parseFloat(items[0].sellingStatus?.[0]?.currentPrice?.[0]?.['__value__'] || 0);
-    const shipping = parseFloat(items[0].shippingInfo?.[0]?.shippingServiceCost?.[0]?.['__value__'] || 0);
-    res.json({ found: true, price, shipping, total: +(price + shipping).toFixed(2) });
+    const price    = itemPrice(items[0]);
+    const shipping = shippingCost(items[0]);
+    res.json({ found: true, price, shipping, total: +(price + shipping).toFixed(2), basis: 'active' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    const status = err.code === 'NO_CREDS' ? 400 : 502;
+    res.status(status).json({ error: err.message });
   }
 });
 

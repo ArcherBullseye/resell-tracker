@@ -107,7 +107,7 @@ function renderDealCard(d) {
         <div class="deal-ebay" id="deal-ebay-${d.id}"></div>
         <div class="scan-card-actions">
           ${d.url ? `<a class="btn btn-ghost btn-xs" href="${esc(d.url)}" target="_blank" rel="noopener">View &#8599;</a>` : ''}
-          <button class="btn btn-ghost btn-xs" onclick="dealEbayCheck(${d.id})" title="Check eBay sold prices">&#128176; eBay</button>
+          <button class="btn btn-ghost btn-xs" onclick="dealEbayCheck(${d.id})" title="Check eBay listing prices">&#128176; eBay</button>
           <button class="btn btn-primary btn-xs" onclick="addDealToTracker(${d.id})">+ Add</button>
           <button class="btn btn-ghost btn-xs deal-hide-btn" onclick="toggleDealHidden(${d.id}, ${d.hidden ? 0 : 1})" title="${d.hidden ? 'Unhide' : 'Hide from deals'}">${d.hidden ? '&#128064;' : '&#10005;'}</button>
         </div>
@@ -126,9 +126,9 @@ async function dealEbayCheck(id) {
       const profit = deal.now_price != null ? +(r.avg * 0.87 - deal.now_price).toFixed(2) : null;
       const cls = profit == null ? '' : (profit > 0 ? 'profit-pos' : 'profit-neg');
       const profitTxt = profit == null ? '' : ` · <strong class="${cls}">${profit > 0 ? '+' : ''}${fmt(profit)} est</strong>`;
-      el.innerHTML = `<span class="scan-ebay">eBay sold ~${fmt(r.avg)} (${r.count})${profitTxt}</span>`;
+      el.innerHTML = `<span class="scan-ebay">eBay listed ~${fmt(r.avg)} (${r.count})${profitTxt}</span>`;
     } else {
-      el.innerHTML = `<span class="scan-ebay scan-ebay-none">${esc(r?.error || 'No eBay sales found')}</span>`;
+      el.innerHTML = `<span class="scan-ebay scan-ebay-none">${esc(r?.error || 'No eBay listings found')}</span>`;
     }
   } catch {
     el.innerHTML = '<span class="scan-ebay scan-ebay-none">eBay lookup failed</span>';

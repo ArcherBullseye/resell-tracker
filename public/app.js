@@ -467,17 +467,17 @@ async function lookupEbayByName() {
 }
 
 async function lookupEbayByQuery(query) {
-  toast('Fetching eBay sold prices…');
+  toast('Fetching eBay listing prices…');
   const data = await api(`/api/lookup/ebay?q=${encodeURIComponent(query)}`);
 
   if (data.error) return toast('eBay: ' + data.error, 'error');
-  if (!data.found) return toast('No eBay sold listings found', 'error');
+  if (!data.found) return toast('No eBay listings found', 'error');
 
   document.getElementById('ebay-avg-val').value = data.avg;
   document.getElementById('ebay-low-val').value = data.low;
   document.getElementById('ebay-high-val').value = data.high;
   showEbayData(data);
-  toast(`Found ${data.count} sold listings on eBay`, 'success');
+  toast(`Found ${data.count} active listings on eBay`, 'success');
 }
 
 function showEbayData(data) {
@@ -489,7 +489,7 @@ function showEbayData(data) {
     </div>`).join('');
 
   const countLine = data.count && data.count !== '(cached)'
-    ? `<div class="ebay-count">Based on ${data.count} recent sold listings</div>`
+    ? `<div class="ebay-count">Based on ${data.count} current listings</div>`
     : data.count === '(cached)' ? `<div class="ebay-count">(cached eBay data)</div>` : '';
 
   const lr = document.getElementById('lookup-result');
@@ -837,7 +837,7 @@ function ebayQuery(p) {
     .slice(0, 80);
 }
 
-// Compare every imported deal to its eBay sold-price average, estimate profit
+// Compare every imported deal to its eBay listing-price average, estimate profit
 // (net of ~13% eBay fee), then re-sort best-first. Sequential to respect eBay rate limits.
 async function compareAllToEbay() {
   if (!_importedDeals.length) return;
@@ -848,7 +848,7 @@ async function compareAllToEbay() {
 
   for (let i = 0; i < total; i++) {
     const p = _importedDeals[i];
-    statusEl.innerHTML = `<div class="scanner-count">Checking eBay sold prices… ${i + 1}/${total}</div>`;
+    statusEl.innerHTML = `<div class="scanner-count">Checking eBay listing prices… ${i + 1}/${total}</div>`;
     try {
       const r = await api('/api/lookup/ebay?q=' + encodeURIComponent(ebayQuery(p)));
       if (r && r.found) {
@@ -863,7 +863,7 @@ async function compareAllToEbay() {
   // Best margins first; items with no eBay match sink to the bottom.
   _importedDeals.sort((a, b) => (b.est_profit ?? -1e9) - (a.est_profit ?? -1e9));
   const winners = _importedDeals.filter(p => p.est_profit != null && p.est_profit > 0).length;
-  statusEl.innerHTML = `<div class="scanner-count">eBay check done — <strong>${winners}</strong> of ${total} look profitable (sorted best-first). Green = eBay sold avg beats the buy price after ~13% fee.</div>`;
+  statusEl.innerHTML = `<div class="scanner-count">eBay check done — <strong>${winners}</strong> of ${total} look profitable (sorted best-first). Green = eBay listing avg beats the buy price after ~13% fee.</div>`;
   renderDealGrid();
 }
 
@@ -882,9 +882,9 @@ function renderScanCard(item) {
       const profit = item.now_price != null ? +(item.ebay.avg * 0.87 - item.now_price).toFixed(2) : null;
       const cls = profit == null ? '' : (profit > 0 ? 'profit-pos' : 'profit-neg');
       const profitTxt = profit == null ? '' : ` · <strong class="${cls}">${profit > 0 ? '+' : ''}${fmt(profit)} est</strong>`;
-      ebayHtml = `<div class="scan-ebay">eBay sold ~${fmt(item.ebay.avg)} (${item.ebay.count})${profitTxt}</div>`;
+      ebayHtml = `<div class="scan-ebay">eBay listed ~${fmt(item.ebay.avg)} (${item.ebay.count})${profitTxt}</div>`;
     } else {
-      ebayHtml = `<div class="scan-ebay scan-ebay-none">No eBay sales found</div>`;
+      ebayHtml = `<div class="scan-ebay scan-ebay-none">No eBay listings found</div>`;
     }
   }
   return `
@@ -1047,7 +1047,7 @@ async function performSearch(q) {
       <span class="sr-lookup-icon">&#128269;</span>
       <div class="sr-lookup-text">
         <div class="sr-lookup-title">Look up "<strong>${esc(q)}</strong>"</div>
-        <div class="sr-lookup-sub">UPC database &middot; eBay sold prices</div>
+        <div class="sr-lookup-sub">UPC database &middot; eBay listing prices</div>
       </div>
       <span class="sr-arrow">&#8250;</span>
     </div>`;
@@ -1138,7 +1138,7 @@ async function openSearchLookup(q) {
         <div class="sm-price-box sm-px-low"><div class="sm-px-label">Low</div><div class="sm-px-val">${fmt(ebayRes.low)}</div></div>
         <div class="sm-price-box sm-px-high"><div class="sm-px-label">High</div><div class="sm-px-val">${fmt(ebayRes.high)}</div></div>
       </div>
-      <div class="sm-sales-head">Recent sold listings (${ebayRes.count})</div>
+      <div class="sm-sales-head">Current listings (${ebayRes.count})</div>
       <div class="sm-sales-list">${rows}</div>`;
   } else {
     const msg = ebayRes?.error || 'No eBay results found';
@@ -1215,6 +1215,8 @@ async function openSettings(tab = 'api') {
 
   // Show masked preview if already configured, clear placeholder so user
   // knows to retype if they want to change it
+  const certInput = document.getElementById('setting-ebay-cert-id');
+
   if (data.EBAY_APP_ID.configured) {
     ebayInput.placeholder = data.EBAY_APP_ID.preview;
     ebayInput.value = '';
@@ -1225,6 +1227,18 @@ async function openSettings(tab = 'api') {
     ebayInput.value = '';
     document.getElementById('ebay-status').innerHTML =
       '<span class="key-missing">&#9675; Not set &mdash; eBay price lookup disabled</span>';
+  }
+
+  if (data.EBAY_CERT_ID?.configured) {
+    certInput.placeholder = data.EBAY_CERT_ID.preview;
+    certInput.value = '';
+    document.getElementById('ebay-cert-status').innerHTML =
+      '<span class="key-ok">&#10003; Configured</span>';
+  } else {
+    certInput.placeholder = 'PRD-xxxxxxxx-xxxx…';
+    certInput.value = '';
+    document.getElementById('ebay-cert-status').innerHTML =
+      '<span class="key-missing">&#9675; Not set &mdash; required for the Browse API</span>';
   }
 
   if (data.UPC_API_KEY.configured) {
@@ -1285,6 +1299,7 @@ function closeSettings() {
 async function saveSettings() {
   const body = {};
   const ebayVal    = document.getElementById('setting-ebay-app-id').value.trim();
+  const ebayCert   = document.getElementById('setting-ebay-cert-id').value.trim();
   const upcVal     = document.getElementById('setting-upc-key').value.trim();
   const tgToken    = document.getElementById('setting-tg-token').value.trim();
   const tgChatId   = document.getElementById('setting-tg-chat-id').value.trim();
@@ -1292,6 +1307,7 @@ async function saveSettings() {
   const tscStore   = document.getElementById('setting-tsc-store').value.trim();
 
   if (ebayVal)    body.EBAY_APP_ID        = ebayVal;
+  if (ebayCert)   body.EBAY_CERT_ID       = ebayCert;
   if (upcVal)     body.UPC_API_KEY        = upcVal;
   if (tgToken)    body.TELEGRAM_BOT_TOKEN = tgToken;
   if (tgChatId)   body.TELEGRAM_CHAT_ID   = tgChatId;

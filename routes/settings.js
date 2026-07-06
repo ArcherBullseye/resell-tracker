@@ -8,7 +8,7 @@ const VERSION = require('../lib/version');
 const router = express.Router();
 
 router.get('/settings', (req, res) => {
-  const masked = ['EBAY_APP_ID', 'UPC_API_KEY', 'TELEGRAM_BOT_TOKEN', 'APIFY_TOKEN'];
+  const masked = ['EBAY_APP_ID', 'EBAY_CERT_ID', 'UPC_API_KEY', 'TELEGRAM_BOT_TOKEN', 'APIFY_TOKEN'];
   const result = {};
   for (const key of masked) {
     const val = getSetting(key);
@@ -26,7 +26,7 @@ router.get('/settings', (req, res) => {
 
 router.post('/settings', (req, res) => {
   const allowed = [
-    'EBAY_APP_ID', 'UPC_API_KEY', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID',
+    'EBAY_APP_ID', 'EBAY_CERT_ID', 'UPC_API_KEY', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID',
     'APIFY_TOKEN', 'TSC_STORE_NUMBER', 'DEAL_MIN_DISCOUNT', 'DEAL_MIN_DROP'
   ];
   const upsert = db.prepare(`
