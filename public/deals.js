@@ -10,6 +10,11 @@ const RETAILER_NAMES = {
   tractorsupply: 'Tractor Supply', walmart: 'Walmart', browser: 'Browser',
 };
 
+// Maps deal retailers onto the fixed Store / Source dropdown options
+const DEAL_STORE_OPTIONS = {
+  lowes: "Lowe's", homedepot: 'Home Depot', tractorsupply: 'TSC', walmart: 'Walmart',
+};
+
 function dealsFilterParams() {
   const params = new URLSearchParams();
   const retailer = document.getElementById('deals-retailer').value;
@@ -143,7 +148,7 @@ function addDealToTracker(id) {
   if (d.image)             document.getElementById('item-image').value    = d.image;
   if (d.category)          document.getElementById('item-category').value = d.category;
   if (d.now_price != null) document.getElementById('buy-price').value     = d.now_price;
-  if (d.retailer)          document.getElementById('buy-store').value     = RETAILER_NAMES[d.retailer] || d.retailer;
+  if (d.retailer)          setStoreSelect(DEAL_STORE_OPTIONS[d.retailer] || 'Other');
   if (d.image) previewImage(d.image);
   updateProfitPreview();
 }

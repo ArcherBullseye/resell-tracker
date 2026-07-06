@@ -341,12 +341,20 @@ function openModal(mode, id) {
     document.getElementById('buy-date').value = today();
   }
 
-  // Suggest previously used store names so analytics groups stay consistent
-  const stores = [...new Set(allItemsCache.map(i => i.buy_store && i.buy_store.trim()).filter(Boolean))].sort();
-  document.getElementById('store-suggestions').innerHTML =
-    stores.map(s => `<option value="${esc(s)}">`).join('');
-
   document.getElementById('item-modal').style.display = 'flex';
+}
+
+// Select a store in the dropdown; items saved before the fixed list existed
+// may hold free-text values, which get appended as an extra option
+function setStoreSelect(value) {
+  const sel = document.getElementById('buy-store');
+  sel.value = value || '';
+  if (value && sel.value !== value) {
+    const opt = document.createElement('option');
+    opt.textContent = value;
+    sel.appendChild(opt);
+    sel.value = value;
+  }
 }
 
 async function loadItemIntoForm(id) {
@@ -361,7 +369,7 @@ async function loadItemIntoForm(id) {
   document.getElementById('buy-price').value = item.buy_price || '';
   document.getElementById('item-quantity').value = item.quantity || 1;
   document.getElementById('buy-date').value = item.buy_date || '';
-  document.getElementById('buy-store').value = item.buy_store || '';
+  setStoreSelect(item.buy_store);
   document.getElementById('sell-price').value = item.sell_price || '';
   document.getElementById('sell-date').value = item.sell_date || '';
   document.getElementById('shipping-cost').value = item.shipping_cost || '';
