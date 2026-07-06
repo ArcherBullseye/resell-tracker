@@ -12,13 +12,16 @@ router.get('/items', (req, res) => {
     rows = db.prepare('SELECT * FROM items WHERE status = ? ORDER BY buy_date DESC, created_at DESC').all(status);
   } else if (status === 'sold') {
     rows = db.prepare('SELECT * FROM items WHERE status = ? ORDER BY sell_date DESC, created_at DESC').all(status);
+  } else if (status === 'returned') {
+    rows = db.prepare('SELECT * FROM items WHERE status = ? ORDER BY return_date DESC, created_at DESC').all(status);
   } else {
     // All items: inventory first, each group sorted by its relevant date
     rows = db.prepare(`
       SELECT * FROM items
       ORDER BY
         CASE WHEN status = 'inventory' THEN 0 ELSE 1 END ASC,
-        CASE WHEN status = 'inventory' THEN buy_date ELSE sell_date END DESC,
+        CASE WHEN status = 'inventory' THEN buy_date
+             ELSE COALESCE(sell_date, return_date, buy_date) END DESC,
         created_at DESC
     `).all();
   }
@@ -122,6 +125,29 @@ router.delete('/items/:id', (req, res) => {
   res.json({ success: true });
 });
 
+// Mark an item returned to the retailer for a full refund. The buy cost comes
+// back, so returned items are excluded from invested/revenue/profit entirely.
+router.post('/items/:id/return', (req, res) => {
+  const item = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
+  if (!item) return res.status(404).json({ error: 'Not found' });
+
+  if (req.body && req.body.undo) {
+    // Restore to sold if it had a completed sale, otherwise back to inventory
+    const restored = (item.sell_price != null && (item.quantity_sold || 0) >= (item.quantity || 1))
+      ? 'sold' : 'inventory';
+    db.prepare(`
+      UPDATE items SET status = ?, return_date = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+    `).run(restored, item.id);
+    return res.json({ success: true, status: restored });
+  }
+
+  const returnDate = (req.body && req.body.return_date) || new Date().toISOString().slice(0, 10);
+  db.prepare(`
+    UPDATE items SET status = 'returned', return_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+  `).run(returnDate, item.id);
+  res.json({ success: true, status: 'returned' });
+});
+
 // Quick-sell one unit from a multi-quantity item
 router.post('/items/:id/sell', (req, res) => {
   const item = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
@@ -162,13 +188,16 @@ router.get('/stats', (req, res) => {
   const total     = db.prepare('SELECT COUNT(*) as c FROM items').get().c;
   const inventory = db.prepare("SELECT COUNT(*) as c FROM items WHERE status='inventory'").get().c;
   const sold      = db.prepare("SELECT COUNT(*) as c FROM items WHERE status='sold'").get().c;
+  const returned  = db.prepare("SELECT COUNT(*) as c FROM items WHERE status='returned'").get().c;
 
+  // Returned items were fully refunded, so their cost (and any recorded sale
+  // figures) are excluded from every money stat — a return is a wash.
   const inventoryValue = db.prepare("SELECT COALESCE(SUM(buy_price * COALESCE(quantity,1)),0) as s FROM items WHERE status='inventory'").get().s;
-  const totalInvested = db.prepare('SELECT COALESCE(SUM(buy_price * COALESCE(quantity,1)),0) as s FROM items').get().s;
-  const totalRevenue  = db.prepare("SELECT COALESCE(SUM(sell_price * COALESCE(quantity_sold,1)),0) as s FROM items WHERE quantity_sold > 0").get().s;
-  const totalShipping = db.prepare("SELECT COALESCE(SUM(shipping_cost * COALESCE(quantity_sold,1)),0) as s FROM items WHERE quantity_sold > 0").get().s;
+  const totalInvested = db.prepare("SELECT COALESCE(SUM(buy_price * COALESCE(quantity,1)),0) as s FROM items WHERE status != 'returned'").get().s;
+  const totalRevenue  = db.prepare("SELECT COALESCE(SUM(sell_price * COALESCE(quantity_sold,1)),0) as s FROM items WHERE quantity_sold > 0 AND status != 'returned'").get().s;
+  const totalShipping = db.prepare("SELECT COALESCE(SUM(shipping_cost * COALESCE(quantity_sold,1)),0) as s FROM items WHERE quantity_sold > 0 AND status != 'returned'").get().s;
   const totalFees     = db.prepare(
-    "SELECT COALESCE(SUM(sell_price * platform_fee_pct / 100 * COALESCE(quantity_sold,1)), 0) as s FROM items WHERE quantity_sold > 0"
+    "SELECT COALESCE(SUM(sell_price * platform_fee_pct / 100 * COALESCE(quantity_sold,1)), 0) as s FROM items WHERE quantity_sold > 0 AND status != 'returned'"
   ).get().s;
   const totalExpenses = db.prepare('SELECT COALESCE(SUM(amount),0) as s FROM expenses').get().s;
   const agingCount   = db.prepare(
@@ -176,7 +205,7 @@ router.get('/stats', (req, res) => {
   ).get().c;
 
   res.json({
-    total, inventory, sold, inventoryValue, totalInvested, totalRevenue,
+    total, inventory, sold, returned, inventoryValue, totalInvested, totalRevenue,
     netProfit: totalRevenue - totalInvested - totalExpenses,
     totalShipping, totalFees, totalExpenses, agingCount
   });
@@ -191,7 +220,7 @@ router.get('/analytics', (req, res) => {
       COUNT(*) as total_items,
       SUM(CASE WHEN status='sold' THEN 1 ELSE 0 END) as sold_count,
       COALESCE(SUM(CASE WHEN status='sold' THEN sell_price ELSE 0 END), 0) as revenue,
-      COALESCE(SUM(buy_price), 0) as invested,
+      COALESCE(SUM(CASE WHEN status != 'returned' THEN buy_price ELSE 0 END), 0) as invested,
       COALESCE(AVG(CASE WHEN status='sold' AND buy_price > 0
         THEN (sell_price - buy_price) / buy_price * 100.0 END), 0) as avg_roi,
       COALESCE(AVG(CASE WHEN status='sold' AND sell_date IS NOT NULL AND buy_date IS NOT NULL

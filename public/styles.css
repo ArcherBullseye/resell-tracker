@@ -240,6 +240,8 @@ header {
 .btn-ghost:hover { color: var(--text); }
 .btn-danger { background: var(--red); color: #fff; }
 .btn-danger:hover { background: #dc2626; }
+.btn-returned { background: var(--accent-dim); color: var(--accent-hover); }
+.btn-returned:hover { background: var(--accent); color: #fff; }
 .btn-sell { background: var(--green); color: #000; font-weight: 600; }
 .btn-sell:hover { background: #16a34a; color: #fff; }
 .btn-close { background: none; border: none; color: var(--text-muted); font-size: 18px; cursor: pointer; padding: 4px 8px; border-radius: 4px; }
@@ -455,6 +457,7 @@ header {
 
 .badge-inventory { background: var(--yellow-dim); color: var(--yellow); }
 .badge-sold { background: var(--green-dim); color: var(--green); }
+.badge-returned { background: var(--accent-dim); color: var(--accent-hover); }
 
 .item-prices {
   display: grid;

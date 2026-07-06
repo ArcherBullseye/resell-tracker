@@ -16,6 +16,7 @@ A self-hosted retail arbitrage tracker that runs on your **Umbrel home server**.
 - **eBay sold price data** — pulls recent completed/sold listings (low, avg, high) via the eBay Finding API
 - **Buy tracking** — log purchase price and date
 - **Sell tracking** — log sale price, date, shipping cost, and selling platform
+- **Returns** — mark an item as returned for a full refund; it leaves inventory and stops counting toward invested, revenue, and profit
 - **Platform fee calculator** — automatically applies fees for eBay, Mercari, Poshmark, Facebook, and more
 - **Live profit preview** — see net profit before you save
 - **Dashboard** — total invested, total revenue, net profit across all items

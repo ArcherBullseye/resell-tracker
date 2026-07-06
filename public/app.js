@@ -81,7 +81,7 @@ async function loadItems(tab) {
   empty.style.display = 'none';
   grid.innerHTML = items.map(renderCard).join('');
 
-  const inventoryItems = items.filter(i => i.status !== 'sold');
+  const inventoryItems = items.filter(i => i.status === 'inventory');
   if (inventoryItems.length) fetchEbayLivePrices(inventoryItems);
 }
 
@@ -90,15 +90,17 @@ function renderCard(item) {
     ? `<img class="item-card-img" src="${esc(item.image_url)}" alt="${esc(item.name)}" onerror="this.parentNode.innerHTML='<div class=item-card-img-placeholder>📦</div>'" />`
     : `<div class="item-card-img-placeholder">📦</div>`;
 
-  const badgeClass = item.status === 'sold' ? 'badge-sold' : 'badge-inventory';
+  const badgeClass = item.status === 'sold' ? 'badge-sold'
+    : item.status === 'returned' ? 'badge-returned' : 'badge-inventory';
   const qty = item.quantity || 1;
   const qtySold = item.quantity_sold || 0;
   const badgeText = item.status === 'sold'
     ? (qty > 1 ? `Sold (${qty})` : 'Sold')
+    : item.status === 'returned' ? 'Returned'
     : (qty > 1 ? `${qty - qtySold} of ${qty} left` : 'Inventory');
 
   let profitHtml = '';
-  if (item.sell_price && item.buy_price) {
+  if (item.status !== 'returned' && item.sell_price && item.buy_price) {
     const fee = item.sell_price * (item.platform_fee_pct || 0) / 100;
     const profit = item.sell_price - item.buy_price - (item.shipping_cost || 0) - fee;
     const cls = profit >= 0 ? 'profit-pos' : 'profit-neg';
@@ -123,14 +125,16 @@ function renderCard(item) {
   let daysHtml = '';
   if (item.buy_date) {
     const start = new Date(item.buy_date);
-    const end   = item.sell_date ? new Date(item.sell_date) : new Date();
+    const endDate = item.status === 'returned' ? item.return_date : item.sell_date;
+    const end   = endDate ? new Date(endDate) : new Date();
     const days  = Math.round((end - start) / 86400000);
     const dayCls = days < 30 ? 'days-green' : days <= 90 ? 'days-yellow' : 'days-red';
-    const label  = item.status === 'sold' ? `${days}d to sell` : `${days}d in stock`;
+    const label  = item.status === 'sold' ? `${days}d to sell`
+      : item.status === 'returned' ? `${days}d held` : `${days}d in stock`;
     daysHtml = `<span class="days-badge ${dayCls}">${label}</span>`;
   }
 
-  const ebayLiveRow = item.status !== 'sold'
+  const ebayLiveRow = item.status === 'inventory'
     ? `<div class="ebay-live-row" id="ebay-live-${item.id}">
         <span class="ebay-live-label">eBay Lowest</span>
         <span class="ebay-live-val" id="ebay-live-val-${item.id}">—</span>
@@ -154,11 +158,17 @@ function renderCard(item) {
             <span class="pl-value">${item.buy_price ? fmt(item.buy_price) : '—'}</span>
             ${item.buy_date ? `<span class="pl-date">${fmtDate(item.buy_date)}</span>` : ''}
           </div>
+          ${item.status === 'returned' ? `
+          <div class="price-line">
+            <span class="pl-label">Refunded</span>
+            <span class="pl-value">${item.buy_price ? fmt(item.buy_price) : '—'}</span>
+            ${item.return_date ? `<span class="pl-date">${fmtDate(item.return_date)}</span>` : ''}
+          </div>` : `
           <div class="price-line">
             <span class="pl-label">Sold</span>
             <span class="pl-value">${item.sell_price ? fmt(item.sell_price) : '—'}</span>
             ${item.sell_date ? `<span class="pl-date">${fmtDate(item.sell_date)}</span>` : ''}
-          </div>
+          </div>`}
         </div>
         ${ebayHint}
         ${profitHtml}
@@ -170,7 +180,7 @@ function renderCard(item) {
         ${ebayLiveRow}
         <div class="item-actions">
           <button class="btn btn-secondary" onclick="openModal('edit', ${item.id})">Edit</button>
-          ${item.status !== 'sold' ? `<button class="btn btn-sell" onclick="openSellModal(${item.id}, '${esc(item.name)}', ${item.buy_price || 0})">Sell</button>` : ''}
+          ${item.status === 'inventory' ? `<button class="btn btn-sell" onclick="openSellModal(${item.id}, '${esc(item.name)}', ${item.buy_price || 0})">Sell</button>` : ''}
         </div>
       </div>
     </div>`;
@@ -298,13 +308,17 @@ function openModal(mode, id) {
   document.getElementById('lookup-section').style.display = mode === 'add' ? 'block' : 'none';
 
   const deleteBtn = document.getElementById('delete-btn');
+  const returnBtn = document.getElementById('return-btn');
   if (mode === 'edit' && id) {
     modalDeleteId = id;
     deleteBtn.style.display = 'inline-flex';
+    returnBtn.style.display = 'inline-flex';
+    returnBtn.innerHTML = '&#8617; Returned';
     loadItemIntoForm(id);
   } else {
     modalDeleteId = null;
     deleteBtn.style.display = 'none';
+    returnBtn.style.display = 'none';
     document.getElementById('buy-date').value = today();
   }
 
@@ -328,6 +342,9 @@ async function loadItemIntoForm(id) {
   document.getElementById('shipping-cost').value = item.shipping_cost || '';
   document.getElementById('fee-pct').value = item.platform_fee_pct || 0;
   document.getElementById('item-status').value = item.status || 'inventory';
+
+  const returnBtn = document.getElementById('return-btn');
+  if (returnBtn) returnBtn.innerHTML = item.status === 'returned' ? 'Undo Return' : '&#8617; Returned';
 
   if (item.selling_platform) {
     document.getElementById('selling-platform').value = item.selling_platform;
@@ -617,6 +634,21 @@ async function modalDelete() {
   document.getElementById('delete-item-name').textContent = item.name;
   closeModal();
   document.getElementById('delete-modal').style.display = 'flex';
+}
+
+// ── Returned ──────────────────────────────────────────────────────────────────
+// Full refund from the retailer: the item leaves inventory and its cost (and
+// any recorded sale) stops counting toward invested/revenue/profit.
+
+async function returnItem() {
+  if (!modalDeleteId) return;
+  const isReturned = document.getElementById('item-status').value === 'returned';
+  if (!isReturned && !confirm('Mark this item as returned for a full refund?\n\nIt will leave inventory and no longer count toward invested, revenue, or profit.')) return;
+  await api(`/api/items/${modalDeleteId}/return`, 'POST', isReturned ? { undo: true } : {});
+  closeModal();
+  toast(isReturned ? 'Return undone' : 'Item marked as returned — refund applied', 'success');
+  loadStats();
+  loadItems();
 }
 
 async function confirmDelete() {
