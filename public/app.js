@@ -244,13 +244,14 @@ async function loadAttentionItems() {
   const now = new Date();
   const aging = items.filter(item => {
     if (!item.buy_date) return false;
-    return Math.round((now - new Date(item.buy_date)) / 86400000) >= 45;
+    // 20 days: flags items while a 30-day return window is still open
+    return Math.round((now - new Date(item.buy_date)) / 86400000) >= 20;
   });
   const grid = document.getElementById('items-grid');
   const empty = document.getElementById('empty-state');
   if (aging.length === 0) {
     grid.innerHTML = '';
-    empty.querySelector('p').innerHTML = 'All clear — no items have been sitting for 45+ days.';
+    empty.querySelector('p').innerHTML = 'All clear — no items have been sitting for 20+ days.';
     empty.style.display = 'block';
     return;
   }
@@ -290,6 +291,24 @@ async function loadAnalytics() {
         ])
       )
     : '<p class="analytics-empty">No platform data yet.</p>';
+
+  const storesData = data.stores || [];
+  const maxStoreRev = Math.max(...storesData.map(r => r.revenue), 0);
+  document.getElementById('store-table').innerHTML = storesData.length
+    ? buildBreakdownTable(
+        ['Store', '', 'Items', 'Sold', 'Returned', 'Invested', 'Revenue', 'Avg ROI'],
+        storesData.map(r => [
+          `<td class="bd-name">${esc(r.store)}</td>`,
+          `<td class="bd-bar-cell"><div class="bar-track"><div class="bar-fill" style="width:${pct(r.revenue,maxStoreRev)}%"></div></div></td>`,
+          `<td>${r.total_items}</td>`,
+          `<td>${r.sold_count}</td>`,
+          `<td>${r.returned_count || '—'}</td>`,
+          `<td>${fmt(r.invested)}</td>`,
+          `<td>${fmt(r.revenue)}</td>`,
+          `<td class="${r.avg_roi >= 0 ? 'bd-roi-pos' : 'bd-roi-neg'}">${r.avg_roi.toFixed(0)}%</td>`,
+        ])
+      )
+    : '<p class="analytics-empty">No store data yet. Fill in Store / Source when adding items.</p>';
 }
 
 function buildBreakdownTable(headers, rows) {
@@ -322,6 +341,11 @@ function openModal(mode, id) {
     document.getElementById('buy-date').value = today();
   }
 
+  // Suggest previously used store names so analytics groups stay consistent
+  const stores = [...new Set(allItemsCache.map(i => i.buy_store && i.buy_store.trim()).filter(Boolean))].sort();
+  document.getElementById('store-suggestions').innerHTML =
+    stores.map(s => `<option value="${esc(s)}">`).join('');
+
   document.getElementById('item-modal').style.display = 'flex';
 }
 
@@ -337,6 +361,7 @@ async function loadItemIntoForm(id) {
   document.getElementById('buy-price').value = item.buy_price || '';
   document.getElementById('item-quantity').value = item.quantity || 1;
   document.getElementById('buy-date').value = item.buy_date || '';
+  document.getElementById('buy-store').value = item.buy_store || '';
   document.getElementById('sell-price').value = item.sell_price || '';
   document.getElementById('sell-date').value = item.sell_date || '';
   document.getElementById('shipping-cost').value = item.shipping_cost || '';
@@ -536,6 +561,7 @@ async function saveItem() {
     notes: document.getElementById('item-notes').value.trim() || null,
     buy_price: parseFloat(document.getElementById('buy-price').value) || null,
     buy_date: document.getElementById('buy-date').value || null,
+    buy_store: document.getElementById('buy-store').value.trim() || null,
     sell_price: sellPrice,
     sell_date: document.getElementById('sell-date').value || null,
     shipping_cost: parseFloat(document.getElementById('shipping-cost').value) || 0,

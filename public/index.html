@@ -97,6 +97,10 @@
           <h3 class="analytics-heading">By Platform</h3>
           <div id="platform-table"><p class="analytics-empty">Loading&hellip;</p></div>
         </div>
+        <div class="analytics-section">
+          <h3 class="analytics-heading">By Store</h3>
+          <div id="store-table"><p class="analytics-empty">Loading&hellip;</p></div>
+        </div>
       </div>
     </section>
 
@@ -314,7 +318,8 @@
             </div>
             <div class="form-group flex-1">
               <label>Store / Source <span class="optional">(optional)</span></label>
-              <input type="text" id="buy-store" placeholder="e.g. Lowe's" autocomplete="off" />
+              <input type="text" id="buy-store" placeholder="e.g. Lowe's" autocomplete="off" list="store-suggestions" />
+              <datalist id="store-suggestions"></datalist>
             </div>
           </div>
           <div class="form-row">

@@ -143,6 +143,7 @@ function addDealToTracker(id) {
   if (d.image)             document.getElementById('item-image').value    = d.image;
   if (d.category)          document.getElementById('item-category').value = d.category;
   if (d.now_price != null) document.getElementById('buy-price').value     = d.now_price;
+  if (d.retailer)          document.getElementById('buy-store').value     = RETAILER_NAMES[d.retailer] || d.retailer;
   if (d.image) previewImage(d.image);
   updateProfitPreview();
 }

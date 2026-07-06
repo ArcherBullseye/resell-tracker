@@ -37,7 +37,7 @@ router.get('/items/:id', (req, res) => {
 router.post('/items', (req, res) => {
   const {
     barcode, name, description, image_url, category, shelf,
-    buy_price, buy_date, sell_price, sell_date,
+    buy_price, buy_date, buy_store, sell_price, sell_date,
     shipping_cost, selling_platform, platform_fee_pct,
     ebay_avg_price, ebay_low_price, ebay_high_price,
     status, notes, quantity
@@ -48,13 +48,13 @@ router.post('/items', (req, res) => {
   const result = db.prepare(`
     INSERT INTO items (
       barcode, name, description, image_url, category, shelf,
-      buy_price, buy_date, sell_price, sell_date,
+      buy_price, buy_date, buy_store, sell_price, sell_date,
       shipping_cost, selling_platform, platform_fee_pct,
       ebay_avg_price, ebay_low_price, ebay_high_price,
       status, notes, quantity
     ) VALUES (
       @barcode, @name, @description, @image_url, @category, @shelf,
-      @buy_price, @buy_date, @sell_price, @sell_date,
+      @buy_price, @buy_date, @buy_store, @sell_price, @sell_date,
       @shipping_cost, @selling_platform, @platform_fee_pct,
       @ebay_avg_price, @ebay_low_price, @ebay_high_price,
       @status, @notes, @quantity
@@ -63,7 +63,7 @@ router.post('/items', (req, res) => {
     barcode: barcode || null, name,
     description: description || null, image_url: image_url || null,
     category: category || null, shelf: shelf || null,
-    buy_price: buy_price || null,
+    buy_price: buy_price || null, buy_store: buy_store || null,
     buy_date: buy_date || null, sell_price: sell_price || null,
     sell_date: sell_date || null, shipping_cost: shipping_cost || 0,
     selling_platform: selling_platform || null, platform_fee_pct: platform_fee_pct || 0,
@@ -82,7 +82,7 @@ router.put('/items/:id', (req, res) => {
 
   const {
     barcode, name, description, image_url, category, shelf,
-    buy_price, buy_date, sell_price, sell_date,
+    buy_price, buy_date, buy_store, sell_price, sell_date,
     shipping_cost, selling_platform, platform_fee_pct,
     ebay_avg_price, ebay_low_price, ebay_high_price,
     status, notes, quantity
@@ -92,7 +92,7 @@ router.put('/items/:id', (req, res) => {
     UPDATE items SET
       barcode = @barcode, name = @name, description = @description,
       image_url = @image_url, category = @category, shelf = @shelf,
-      buy_price = @buy_price, buy_date = @buy_date,
+      buy_price = @buy_price, buy_date = @buy_date, buy_store = @buy_store,
       sell_price = @sell_price, sell_date = @sell_date,
       shipping_cost = @shipping_cost, selling_platform = @selling_platform,
       platform_fee_pct = @platform_fee_pct,
@@ -105,7 +105,7 @@ router.put('/items/:id', (req, res) => {
     id: req.params.id,
     barcode: barcode || null, name, description: description || null,
     image_url: image_url || null, category: category || null, shelf: shelf || null,
-    buy_price: buy_price || null, buy_date: buy_date || null,
+    buy_price: buy_price || null, buy_date: buy_date || null, buy_store: buy_store || null,
     sell_price: sell_price || null, sell_date: sell_date || null,
     shipping_cost: shipping_cost || 0, selling_platform: selling_platform || null,
     platform_fee_pct: platform_fee_pct || 0,
@@ -201,7 +201,7 @@ router.get('/stats', (req, res) => {
   ).get().s;
   const totalExpenses = db.prepare('SELECT COALESCE(SUM(amount),0) as s FROM expenses').get().s;
   const agingCount   = db.prepare(
-    "SELECT COUNT(*) as c FROM items WHERE status='inventory' AND buy_date IS NOT NULL AND julianday('now') - julianday(buy_date) >= 45"
+    "SELECT COUNT(*) as c FROM items WHERE status='inventory' AND buy_date IS NOT NULL AND julianday('now') - julianday(buy_date) >= 20"
   ).get().c;
 
   res.json({
@@ -243,7 +243,23 @@ router.get('/analytics', (req, res) => {
     ORDER BY revenue DESC
   `).all();
 
-  res.json({ categories, platforms });
+  const stores = db.prepare(`
+    SELECT
+      TRIM(buy_store) as store,
+      COUNT(*) as total_items,
+      SUM(CASE WHEN status='sold' THEN 1 ELSE 0 END) as sold_count,
+      SUM(CASE WHEN status='returned' THEN 1 ELSE 0 END) as returned_count,
+      COALESCE(SUM(CASE WHEN status='sold' THEN sell_price ELSE 0 END), 0) as revenue,
+      COALESCE(SUM(CASE WHEN status != 'returned' THEN buy_price ELSE 0 END), 0) as invested,
+      COALESCE(AVG(CASE WHEN status='sold' AND buy_price > 0
+        THEN (sell_price - buy_price) / buy_price * 100.0 END), 0) as avg_roi
+    FROM items
+    WHERE buy_store IS NOT NULL AND TRIM(buy_store) != ''
+    GROUP BY TRIM(buy_store) COLLATE NOCASE
+    ORDER BY revenue DESC, invested DESC
+  `).all();
+
+  res.json({ categories, platforms, stores });
 });
 
 // ── Expenses ───────────────────────────────────────────────────────────────────
