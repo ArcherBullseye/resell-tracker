@@ -339,6 +339,12 @@
               <input type="number" id="item-quantity" min="1" step="1" value="1" autocomplete="off" />
             </div>
             <div class="form-group flex-1">
+              <label>MSRP ($) <span class="optional">(optional)</span></label>
+              <input type="number" id="item-msrp" step="0.01" min="0" placeholder="0.00"
+                     oninput="updateProfitPreview()" autocomplete="off" />
+              <div id="msrp-hint" class="msrp-hint-live" style="display:none"></div>
+            </div>
+            <div class="form-group flex-1">
               <label>Shelf <span class="optional">(optional)</span></label>
               <input type="text" id="item-shelf" placeholder="e.g. A3" autocomplete="off" />
             </div>

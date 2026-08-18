@@ -1,6 +1,6 @@
 {
   "name": "resell-tracker",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Retail arbitrage tracker with barcode lookup and eBay price data",
   "main": "server.js",
   "scripts": {

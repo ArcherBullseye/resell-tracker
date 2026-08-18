@@ -119,6 +119,22 @@ function renderCard(item) {
     ? `<div class="ebay-hint">eBay avg: <span>${fmt(item.ebay_avg_price)}</span> · Low ${fmt(item.ebay_low_price)} · High ${fmt(item.ebay_high_price)}</div>`
     : '';
 
+  // MSRP reference line — shows the retail price and, when we know the buy price,
+  // how far below MSRP it was bought (an at-a-glance "good price" signal).
+  let msrpHtml = '';
+  if (item.msrp) {
+    let off = '';
+    if (item.buy_price && item.msrp > 0) {
+      const pct = Math.round((1 - item.buy_price / item.msrp) * 100);
+      if (pct > 0) off = ` <span class="msrp-off">${pct}% off</span>`;
+    }
+    msrpHtml = `
+          <div class="price-line">
+            <span class="pl-label">MSRP</span>
+            <span class="pl-value pl-msrp">${fmt(item.msrp)}</span>${off}
+          </div>`;
+  }
+
   const platformHtml = item.selling_platform
     ? `<div class="platform-chip">🏪 ${esc(item.selling_platform)}</div>`
     : '';
@@ -158,7 +174,7 @@ function renderCard(item) {
             <span class="pl-label">Bought</span>
             <span class="pl-value">${item.buy_price ? fmt(item.buy_price) : '—'}</span>
             ${item.buy_date ? `<span class="pl-date">${fmtDate(item.buy_date)}</span>` : ''}
-          </div>
+          </div>${msrpHtml}
           ${item.status === 'returned' ? `
           <div class="price-line">
             <span class="pl-label">Refunded</span>
@@ -368,6 +384,7 @@ async function loadItemIntoForm(id) {
   document.getElementById('item-image').value = item.image_url || '';
   document.getElementById('item-notes').value = item.notes || '';
   document.getElementById('buy-price').value = item.buy_price || '';
+  document.getElementById('item-msrp').value = item.msrp || '';
   document.getElementById('item-quantity').value = item.quantity || 1;
   document.getElementById('buy-date').value = item.buy_date || '';
   setStoreSelect(item.buy_store);
@@ -410,7 +427,7 @@ function closeOnBackdrop(e) {
 
 function clearForm() {
   ['lookup-query','item-name','item-category','item-shelf','item-image','item-notes',
-   'buy-price','buy-date','buy-store','sell-price','sell-date','shipping-cost',
+   'buy-price','item-msrp','buy-date','buy-store','sell-price','sell-date','shipping-cost',
    'edit-item-id','ebay-avg-val','ebay-low-val','ebay-high-val'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
@@ -421,6 +438,7 @@ function clearForm() {
   const spf = document.getElementById('selling-platform'); if (spf) spf.value = '';
   const lr = document.getElementById('lookup-result'); if (lr) { lr.innerHTML = ''; lr.style.display = 'none'; }
   document.getElementById('profit-preview').style.display = 'none';
+  const mh = document.getElementById('msrp-hint'); if (mh) { mh.textContent = ''; mh.style.display = 'none'; }
   document.getElementById('image-preview').innerHTML = '';
 }
 
@@ -515,7 +533,23 @@ function updatePlatformFee() {
   updateProfitPreview();
 }
 
+// Live "good price" readout: how the buy (and intended list) price compare to MSRP.
+function updateMsrpHint() {
+  const el = document.getElementById('msrp-hint');
+  if (!el) return;
+  const msrp = parseFloat(document.getElementById('item-msrp').value) || 0;
+  const buy  = parseFloat(document.getElementById('buy-price').value) || 0;
+  const sell = parseFloat(document.getElementById('sell-price').value) || 0;
+  if (msrp <= 0) { el.style.display = 'none'; return; }
+  const parts = [];
+  if (buy > 0)  parts.push(`Buy is ${Math.round((1 - buy / msrp) * 100)}% off MSRP`);
+  if (sell > 0) parts.push(`List is ${Math.round(sell / msrp * 100)}% of MSRP`);
+  el.textContent = parts.length ? parts.join('  ·  ') : `MSRP ${fmt(msrp)}`;
+  el.style.display = 'block';
+}
+
 function updateProfitPreview() {
+  updateMsrpHint();
   const sell = parseFloat(document.getElementById('sell-price').value) || 0;
   const buy = parseFloat(document.getElementById('buy-price').value) || 0;
   const ship = parseFloat(document.getElementById('shipping-cost').value) || 0;
@@ -569,6 +603,7 @@ async function saveItem() {
     image_url: document.getElementById('item-image').value.trim() || null,
     notes: document.getElementById('item-notes').value.trim() || null,
     buy_price: parseFloat(document.getElementById('buy-price').value) || null,
+    msrp: parseFloat(document.getElementById('item-msrp').value) || null,
     buy_date: document.getElementById('buy-date').value || null,
     buy_store: document.getElementById('buy-store').value.trim() || null,
     sell_price: sellPrice,

@@ -37,7 +37,7 @@ router.get('/items/:id', (req, res) => {
 router.post('/items', (req, res) => {
   const {
     barcode, name, description, image_url, category, shelf,
-    buy_price, buy_date, buy_store, sell_price, sell_date,
+    buy_price, buy_date, buy_store, msrp, sell_price, sell_date,
     shipping_cost, selling_platform, platform_fee_pct,
     ebay_avg_price, ebay_low_price, ebay_high_price,
     status, notes, quantity
@@ -48,13 +48,13 @@ router.post('/items', (req, res) => {
   const result = db.prepare(`
     INSERT INTO items (
       barcode, name, description, image_url, category, shelf,
-      buy_price, buy_date, buy_store, sell_price, sell_date,
+      buy_price, buy_date, buy_store, msrp, sell_price, sell_date,
       shipping_cost, selling_platform, platform_fee_pct,
       ebay_avg_price, ebay_low_price, ebay_high_price,
       status, notes, quantity
     ) VALUES (
       @barcode, @name, @description, @image_url, @category, @shelf,
-      @buy_price, @buy_date, @buy_store, @sell_price, @sell_date,
+      @buy_price, @buy_date, @buy_store, @msrp, @sell_price, @sell_date,
       @shipping_cost, @selling_platform, @platform_fee_pct,
       @ebay_avg_price, @ebay_low_price, @ebay_high_price,
       @status, @notes, @quantity
@@ -63,6 +63,7 @@ router.post('/items', (req, res) => {
     barcode: barcode || null, name,
     description: description || null, image_url: image_url || null,
     category: category || null, shelf: shelf || null,
+    msrp: msrp || null,
     buy_price: buy_price || null, buy_store: buy_store || null,
     buy_date: buy_date || null, sell_price: sell_price || null,
     sell_date: sell_date || null, shipping_cost: shipping_cost || 0,
@@ -82,7 +83,7 @@ router.put('/items/:id', (req, res) => {
 
   const {
     barcode, name, description, image_url, category, shelf,
-    buy_price, buy_date, buy_store, sell_price, sell_date,
+    buy_price, buy_date, buy_store, msrp, sell_price, sell_date,
     shipping_cost, selling_platform, platform_fee_pct,
     ebay_avg_price, ebay_low_price, ebay_high_price,
     status, notes, quantity
@@ -93,6 +94,7 @@ router.put('/items/:id', (req, res) => {
       barcode = @barcode, name = @name, description = @description,
       image_url = @image_url, category = @category, shelf = @shelf,
       buy_price = @buy_price, buy_date = @buy_date, buy_store = @buy_store,
+      msrp = @msrp,
       sell_price = @sell_price, sell_date = @sell_date,
       shipping_cost = @shipping_cost, selling_platform = @selling_platform,
       platform_fee_pct = @platform_fee_pct,
@@ -106,6 +108,7 @@ router.put('/items/:id', (req, res) => {
     barcode: barcode || null, name, description: description || null,
     image_url: image_url || null, category: category || null, shelf: shelf || null,
     buy_price: buy_price || null, buy_date: buy_date || null, buy_store: buy_store || null,
+    msrp: msrp || null,
     sell_price: sell_price || null, sell_date: sell_date || null,
     shipping_cost: shipping_cost || 0, selling_platform: selling_platform || null,
     platform_fee_pct: platform_fee_pct || 0,
