@@ -26,6 +26,7 @@
           <button class="btn btn-icon" onclick="openSettings()" title="Settings">&#9881;</button>
           <button class="btn btn-secondary" onclick="openExpenses()" title="Expenses">&#128181; Expenses</button>
           <button class="btn btn-scanner" onclick="openScanner()" title="Deals Scanner">&#127968; Scanner</button>
+          <button class="btn btn-secondary" onclick="openItemImport()">Quick Import</button>
           <button class="btn btn-primary" onclick="openModal('add')">+ Add Item</button>
         </div>
       </div>
@@ -276,6 +277,29 @@
       </div>
 
       <div class="modal-body">
+        <section id="item-import" class="form-section item-import" hidden>
+          <div id="item-import-entry">
+            <div class="form-group">
+              <label for="item-import-text">Paste item details</label>
+              <textarea id="item-import-text" rows="4" aria-describedby="item-import-help"
+                placeholder="Name: DEWALT 20V Drill&#10;Buy Price: $35.00&#10;---&#10;Name: Bosch Hammer Drill&#10;Buy Price: $40.00"></textarea>
+              <p id="item-import-help" class="import-help">For several items, use a spreadsheet with headers, a JSON array, or separate labeled entries with <code>---</code> on its own line. You can paste copied photos here too.</p>
+            </div>
+            <div class="import-actions">
+              <button type="button" class="btn btn-secondary" id="item-paste">Paste</button>
+              <button type="button" class="btn btn-primary" id="item-import-apply">Fill Item Form</button>
+            </div>
+          </div>
+          <div id="item-import-review" hidden>
+            <div class="import-actions">
+              <button type="button" class="btn btn-secondary" id="item-import-prev">Previous</button>
+              <strong id="item-import-position" aria-live="polite"></strong>
+              <button type="button" class="btn btn-secondary" id="item-import-next">Next</button>
+            </div>
+            <p class="import-help">Paste photos or use Add Photos to attach them to the item you’re reviewing.</p>
+          </div>
+          <p id="item-import-message" class="import-help" role="status" aria-live="polite"></p>
+        </section>
         <div class="form-section" id="lookup-section">
           <div class="lookup-row">
             <input type="text" id="lookup-query" class="lookup-input"
@@ -298,12 +322,17 @@
             </div>
           </div>
           <div class="form-group">
-            <label>Image URL <span class="optional">(optional)</span></label>
+            <label for="item-image">Image URL <span class="optional">(optional)</span></label>
             <div class="image-row">
               <input type="text" id="item-image" placeholder="https://…" autocomplete="off"
                      oninput="previewImage(this.value)" />
               <div id="image-preview" class="image-preview"></div>
             </div>
+          </div>
+          <div class="item-photos">
+            <button type="button" class="btn btn-ghost" id="item-choose-photos">Add Photos</button>
+            <input id="item-photo-files" type="file" accept="image/*" multiple hidden />
+            <div id="item-photo-list" class="item-photo-list" aria-label="Item photos"></div>
           </div>
         </div>
 
@@ -398,11 +427,55 @@
         </div>
 
         <div class="form-section">
+          <div class="form-group item-description">
+            <label for="item-description">Description <span class="optional">(optional)</span></label>
+            <textarea id="item-description" rows="2"></textarea>
+          </div>
           <div class="form-group">
             <label>Notes <span class="optional">(optional)</span></label>
             <textarea id="item-notes" rows="2" placeholder="Any notes about this item…" autocomplete="off"></textarea>
           </div>
         </div>
+        <details class="form-section item-extra-fields" id="item-extra-fields">
+          <summary>More Item Fields</summary>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="item-status">Status</label>
+              <select id="item-status">
+                <option value="">Automatic</option>
+                <option value="inventory">Inventory</option>
+                <option value="sold">Sold</option>
+                <option value="returned">Returned</option>
+              </select>
+            </div>
+            <div class="form-group flex-1">
+              <label for="item-quantity-sold">Quantity Sold</label>
+              <input type="number" id="item-quantity-sold" min="0" step="1" placeholder="Automatic" />
+            </div>
+            <div class="form-group flex-1">
+              <label for="item-return-date">Return Date</label>
+              <input type="date" id="item-return-date" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="fee-pct">Platform Fee (%)</label>
+            <input type="number" id="fee-pct" min="0" max="100" step="any" oninput="updateProfitPreview()" />
+          </div>
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="ebay-low-val">eBay Low ($)</label>
+              <input type="number" id="ebay-low-val" min="0" step="any" />
+            </div>
+            <div class="form-group flex-1">
+              <label for="ebay-avg-val">eBay Average ($)</label>
+              <input type="number" id="ebay-avg-val" min="0" step="any" />
+            </div>
+            <div class="form-group flex-1">
+              <label for="ebay-high-val">eBay High ($)</label>
+              <input type="number" id="ebay-high-val" min="0" step="any" />
+            </div>
+          </div>
+        </details>
       </div>
 
       <div class="modal-footer">
@@ -416,11 +489,6 @@
         </div>
       </div>
       <input type="hidden" id="edit-item-id" />
-      <input type="hidden" id="fee-pct" value="0" />
-      <input type="hidden" id="item-status" value="inventory" />
-      <input type="hidden" id="ebay-avg-val" />
-      <input type="hidden" id="ebay-low-val" />
-      <input type="hidden" id="ebay-high-val" />
     </div>
   </div>
 
@@ -753,6 +821,7 @@
 
   <div id="toast" class="toast" style="display:none"></div>
   <script src="app.js"></script>
+  <script src="item-import.js"></script>
   <script src="deals.js"></script>
 </body>
 </html>

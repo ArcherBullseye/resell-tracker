@@ -87,8 +87,9 @@ async function loadItems(tab) {
 }
 
 function renderCard(item) {
-  const imgHtml = item.image_url
-    ? `<img class="item-card-img" src="${esc(item.image_url)}" alt="${esc(item.name)}" onerror="this.parentNode.innerHTML='<div class=item-card-img-placeholder>📦</div>'" />`
+  const imageUrl = item.image_url || item.thumbnail_url;
+  const imgHtml = imageUrl
+    ? `<div><img class="item-card-img" src="${esc(imageUrl)}" alt="${esc(item.name)}" loading="lazy" onerror="this.parentNode.innerHTML='<div class=item-card-img-placeholder>📦</div>'" /></div>`
     : `<div class="item-card-img-placeholder">📦</div>`;
 
   const badgeClass = item.status === 'sold' ? 'badge-sold'
@@ -197,7 +198,7 @@ function renderCard(item) {
         ${ebayLiveRow}
         <div class="item-actions">
           <button class="btn btn-secondary" onclick="openModal('edit', ${item.id})">Edit</button>
-          ${item.status === 'inventory' ? `<button class="btn btn-sell" onclick="openSellModal(${item.id}, '${esc(item.name)}', ${item.buy_price || 0})">Sell</button>` : ''}
+          ${item.status === 'inventory' ? `<button class="btn btn-sell" data-item-name="${esc(item.name)}" onclick="openSellModal(${item.id}, this.dataset.itemName, ${item.buy_price || 0})">Sell</button>` : ''}
         </div>
       </div>
     </div>`;
@@ -341,7 +342,6 @@ function pct(val, max) { return max > 0 ? Math.round((val / max) * 100) : 0; }
 function openModal(mode, id) {
   clearForm();
   document.getElementById('modal-title').textContent = mode === 'edit' ? 'Edit Item' : 'Add Item';
-  document.getElementById('lookup-section').style.display = mode === 'add' ? 'block' : 'none';
 
   const deleteBtn = document.getElementById('delete-btn');
   const returnBtn = document.getElementById('return-btn');
@@ -361,10 +361,11 @@ function openModal(mode, id) {
   document.getElementById('item-modal').style.display = 'flex';
 }
 
-// Select a store in the dropdown; items saved before the fixed list existed
-// may hold free-text values, which get appended as an extra option
-function setStoreSelect(value) {
-  const sel = document.getElementById('buy-store');
+// Keep custom values from imports and older items available in the form.
+function setNamedOption(id, value) {
+  const sel = document.getElementById(id);
+  const match = [...sel.options].find(option => option.value.toLowerCase() === value?.toLowerCase());
+  value = match?.value || value;
   sel.value = value || '';
   if (value && sel.value !== value) {
     const opt = document.createElement('option');
@@ -375,7 +376,21 @@ function setStoreSelect(value) {
 }
 
 async function loadItemIntoForm(id) {
-  const item = await api(`/api/items/${id}`);
+  const revision = itemFormRevision;
+  setImportBusy(true);
+  let item;
+  try {
+    item = await api(`/api/items/${id}`);
+    if (!item.id) throw new Error(item.error || 'Could not load item');
+  } catch (error) {
+    if (revision === itemFormRevision) {
+      closeModal();
+      toast(error.message, 'error');
+    }
+    return;
+  }
+  if (revision !== itemFormRevision) return;
+  setImportBusy(false);
   document.getElementById('edit-item-id').value = item.id;
   document.getElementById('lookup-query').value = item.barcode || '';
   document.getElementById('item-name').value = item.name || '';
@@ -383,30 +398,33 @@ async function loadItemIntoForm(id) {
   document.getElementById('item-shelf').value = item.shelf || '';
   document.getElementById('item-image').value = item.image_url || '';
   document.getElementById('item-notes').value = item.notes || '';
-  document.getElementById('buy-price').value = item.buy_price || '';
-  document.getElementById('item-msrp').value = item.msrp || '';
+  document.getElementById('item-description').value = item.description || '';
+  setItemPhotos(item.photos || []);
+  document.getElementById('buy-price').value = item.buy_price ?? '';
+  document.getElementById('item-msrp').value = item.msrp ?? '';
   document.getElementById('item-quantity').value = item.quantity || 1;
   document.getElementById('buy-date').value = item.buy_date || '';
-  setStoreSelect(item.buy_store);
-  document.getElementById('sell-price').value = item.sell_price || '';
+  setNamedOption('buy-store', item.buy_store);
+  document.getElementById('sell-price').value = item.sell_price ?? '';
   document.getElementById('sell-date').value = item.sell_date || '';
-  document.getElementById('shipping-cost').value = item.shipping_cost || '';
+  document.getElementById('shipping-cost').value = item.shipping_cost ?? '';
   document.getElementById('fee-pct').value = item.platform_fee_pct || 0;
-  document.getElementById('item-status').value = item.status || 'inventory';
+  document.getElementById('item-status').value = item.status === 'inventory' && !item.quantity_sold && item.sell_price == null
+    ? '' : item.status || '';
+  document.getElementById('item-quantity-sold').value = item.quantity_sold || '';
+  document.getElementById('item-return-date').value = item.return_date || '';
 
   const returnBtn = document.getElementById('return-btn');
   if (returnBtn) returnBtn.innerHTML = item.status === 'returned' ? 'Undo Return' : '&#8617; Returned';
 
-  if (item.selling_platform) {
-    document.getElementById('selling-platform').value = item.selling_platform;
-  }
+  setNamedOption('selling-platform', item.selling_platform);
 
   if (item.image_url) previewImage(item.image_url);
 
-  if (item.ebay_avg_price) {
-    document.getElementById('ebay-avg-val').value = item.ebay_avg_price;
-    document.getElementById('ebay-low-val').value = item.ebay_low_price;
-    document.getElementById('ebay-high-val').value = item.ebay_high_price;
+  document.getElementById('ebay-avg-val').value = item.ebay_avg_price ?? '';
+  document.getElementById('ebay-low-val').value = item.ebay_low_price ?? '';
+  document.getElementById('ebay-high-val').value = item.ebay_high_price ?? '';
+  if (item.ebay_avg_price != null) {
     showEbayData({ avg: item.ebay_avg_price, low: item.ebay_low_price, high: item.ebay_high_price, count: '(cached)', recentSales: [] });
   }
 
@@ -426,14 +444,16 @@ function closeOnBackdrop(e) {
 }
 
 function clearForm() {
-  ['lookup-query','item-name','item-category','item-shelf','item-image','item-notes',
+  resetItemImport();
+  document.getElementById('item-extra-fields').open = false;
+  ['lookup-query','item-name','item-category','item-shelf','item-image','item-notes','item-description',
+   'item-quantity-sold','item-return-date','item-status',
    'buy-price','item-msrp','buy-date','buy-store','sell-price','sell-date','shipping-cost',
    'edit-item-id','ebay-avg-val','ebay-low-val','ebay-high-val'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
   const fp = document.getElementById('fee-pct'); if (fp) fp.value = 0;
-  const ist = document.getElementById('item-status'); if (ist) ist.value = 'inventory';
   const iqt = document.getElementById('item-quantity'); if (iqt) iqt.value = 1;
   const spf = document.getElementById('selling-platform'); if (spf) spf.value = '';
   const lr = document.getElementById('lookup-result'); if (lr) { lr.innerHTML = ''; lr.style.display = 'none'; }
@@ -583,52 +603,126 @@ function previewImage(url) {
 
 // ── Save ──────────────────────────────────────────────────────────────────────
 
-async function saveItem() {
-  const name = document.getElementById('item-name').value.trim();
-  if (!name) return toast('Product name is required', 'error');
+function buildItemSaveBody({ values, photos }, editing = false) {
+  const value = name => values.get(name) || '';
+  const number = name => value(name) === '' ? null : Number(value(name));
+  const name = value('name');
+  if (!name) throw new Error('Product name is required.');
 
-  const id = document.getElementById('edit-item-id').value;
-  const sellPrice = parseFloat(document.getElementById('sell-price').value) || null;
-  const statusEl = document.getElementById('item-status');
-  if (sellPrice && statusEl.value === 'inventory') {
-    statusEl.value = 'sold';
+  const qty = number('quantity') ?? 1;
+  const enteredQtySold = number('quantity_sold');
+  if (!Number.isSafeInteger(qty) || qty < 1) throw new Error('Enter a whole purchase quantity of at least one.');
+  if (enteredQtySold !== null && (!Number.isSafeInteger(enteredQtySold) || enteredQtySold < 0 || enteredQtySold > qty)) {
+    throw new Error('Quantity sold must be between zero and the purchase quantity.');
+  }
+  for (const field of importNumbers) {
+    const amount = number(field);
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0 || (field === 'platform_fee_pct' && amount > 100))) {
+      throw new Error(`Check ${field.replaceAll('_', ' ')}.`);
+    }
   }
 
-  const qty = parseInt(document.getElementById('item-quantity').value) || 1;
-  const body = {
-    barcode: document.getElementById('lookup-query').value.trim() || null,
+  const sellPrice = number('sell_price');
+  const returnDate = value('return_date');
+  const status = value('status') || (returnDate ? 'returned' :
+    (enteredQtySold === qty || (enteredQtySold === null && sellPrice !== null) ? 'sold' : 'inventory'));
+  const qtySold = enteredQtySold ?? (status === 'sold' || (status === 'returned' && sellPrice !== null) ? qty : 0);
+  if ((status === 'sold' && qtySold !== qty) || (status === 'inventory' && qtySold === qty)) {
+    throw new Error('Check the status and quantity sold.');
+  }
+
+  // Imports and photos belong to one reviewable item record. Manual purchases
+  // without photos keep the existing one-card-per-unit behavior.
+  const groupQuantity = editing || quickImportOpen || photos.length > 0 || enteredQtySold !== null;
+  return {
+    barcode: value('barcode') || null,
     name,
-    category: document.getElementById('item-category').value.trim() || null,
-    shelf: document.getElementById('item-shelf').value.trim() || null,
-    image_url: document.getElementById('item-image').value.trim() || null,
-    notes: document.getElementById('item-notes').value.trim() || null,
-    buy_price: parseFloat(document.getElementById('buy-price').value) || null,
-    msrp: parseFloat(document.getElementById('item-msrp').value) || null,
-    buy_date: document.getElementById('buy-date').value || null,
-    buy_store: document.getElementById('buy-store').value.trim() || null,
+    category: value('category') || null,
+    shelf: value('shelf') || null,
+    description: value('description') || null,
+    image_url: value('image_url') || null,
+    photos: photos.map(photo => photo.id ?? photo.url),
+    notes: value('notes') || null,
+    buy_price: number('buy_price'),
+    msrp: number('msrp'),
+    buy_date: value('buy_date') || null,
+    buy_store: value('buy_store') || null,
     sell_price: sellPrice,
-    sell_date: document.getElementById('sell-date').value || null,
-    shipping_cost: parseFloat(document.getElementById('shipping-cost').value) || 0,
-    selling_platform: document.getElementById('selling-platform').value || null,
-    platform_fee_pct: parseFloat(document.getElementById('fee-pct').value) || 0,
-    ebay_avg_price: parseFloat(document.getElementById('ebay-avg-val').value) || null,
-    ebay_low_price: parseFloat(document.getElementById('ebay-low-val').value) || null,
-    ebay_high_price: parseFloat(document.getElementById('ebay-high-val').value) || null,
-    status: statusEl.value,
-    quantity: 1
+    sell_date: value('sell_date') || null,
+    shipping_cost: number('shipping_cost') ?? 0,
+    selling_platform: value('selling_platform') || null,
+    platform_fee_pct: number('platform_fee_pct') ?? 0,
+    ebay_avg_price: number('ebay_avg_price'),
+    ebay_low_price: number('ebay_low_price'),
+    ebay_high_price: number('ebay_high_price'),
+    status,
+    quantity: groupQuantity ? qty : 1,
+    quantity_sold: groupQuantity ? qtySold : Number(qtySold > 0),
+    return_date: status === 'returned' ? returnDate || today() : null,
+    copies: groupQuantity ? 1 : qty,
   };
+}
 
-  if (id) {
-    await api(`/api/items/${id}`, 'PUT', { ...body, quantity: qty });
-    toast('Item updated', 'success');
-  } else {
-    for (let i = 0; i < qty; i++) await api('/api/items', 'POST', body);
-    toast(qty > 1 ? `${qty} items added` : 'Item added', 'success');
+async function saveItem() {
+  if (itemImportBusy) return;
+  const id = document.getElementById('edit-item-id').value;
+  const isBatch = Boolean(itemImportReview);
+  if (quickImportOpen && document.getElementById('item-import-text').value.trim()) {
+    document.getElementById('item-import-text').focus();
+    return toast('Select Fill Item Form to apply the pasted details first', 'error');
+  }
+  const invalid = [...document.querySelectorAll('#item-modal input[type="number"]')].find(input => input.validity.badInput);
+  if (invalid) {
+    if (invalid.closest('details')) document.getElementById('item-extra-fields').open = true;
+    return invalid.reportValidity();
   }
 
-  closeModal();
-  loadStats();
-  loadItems();
+  const batches = isBatch ? readItemImportBatch() : [captureItemDraft()];
+  const items = [];
+  for (const [index, draft] of batches.entries()) {
+    try { items.push(buildItemSaveBody(draft, Boolean(id))); }
+    catch (error) {
+      if (isBatch) {
+        showItemImportDraft(index);
+        setImportMessage(`Item ${index + 1}: ${error.message}`);
+      }
+      if (!draft.values.get('name')) document.getElementById('item-name').focus();
+      return toast(error.message, 'error');
+    }
+  }
+  const [body] = items;
+  if (isBatch && new Blob([JSON.stringify({ items })]).size > 32 * 1024 * 1024) {
+    setImportMessage('This batch is too large. Remove some photos or import the items in smaller batches.');
+    return;
+  }
+
+  const revision = itemFormRevision;
+  const wasQuickImport = quickImportOpen;
+  const url = isBatch ? '/api/items/import' : id ? `/api/items/${id}` : '/api/items';
+  setImportBusy(true);
+  try {
+    const result = await api(url, id ? 'PUT' : 'POST', isBatch ? { items } : body);
+    if (revision !== itemFormRevision) return;
+    if (!result.success && !result.id && !result.ids) {
+      if (isBatch && Number.isInteger(result.index)) showItemImportDraft(result.index);
+      throw new Error(result.error || 'Could not save item');
+    }
+    closeModal();
+    const count = isBatch ? result.ids.length : body.copies;
+    toast(id ? 'Item updated' : count > 1 ? `${count} items added` : 'Item added', 'success');
+    loadStats();
+    if (wasQuickImport && currentTab !== 'all') {
+      const tab = isBatch || body.status === 'returned' ? 'all' : body.status;
+      switchTab(document.querySelector(`.tab[data-tab="${tab}"]`), tab);
+    } else loadItems();
+  } catch (error) {
+    if (revision === itemFormRevision) {
+      if (isBatch) setImportMessage(error.message);
+      toast(error.message || 'Could not save item', 'error');
+    }
+  } finally {
+    if (revision === itemFormRevision) setImportBusy(false);
+  }
 }
 
 // ── Quick Sell ────────────────────────────────────────────────────────────────
@@ -1105,8 +1199,9 @@ async function performSearch(q) {
 }
 
 function renderSearchRow(item) {
-  const thumb = item.image_url
-    ? `<img class="sr-thumb" src="${esc(item.image_url)}" onerror="this.style.display='none'" />`
+  const imageUrl = item.image_url || item.thumbnail_url;
+  const thumb = imageUrl
+    ? `<img class="sr-thumb" src="${esc(imageUrl)}" alt="" onerror="this.style.display='none'" />`
     : `<div class="sr-thumb-ph">&#128230;</div>`;
   const price = item.sell_price ? fmt(item.sell_price) : (item.buy_price ? fmt(item.buy_price) : '—');
   const date  = item.buy_date ? fmtDate(item.buy_date) : '';

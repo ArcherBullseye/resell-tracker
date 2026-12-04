@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../lib/db');
+const { readPhotos, validatePhotos, writePhotos, sendPhoto, thumbnailColumn } = require('../lib/item-photos');
 
 const router = express.Router();
 
@@ -9,15 +10,15 @@ router.get('/items', (req, res) => {
   const { status } = req.query;
   let rows;
   if (status === 'inventory') {
-    rows = db.prepare('SELECT * FROM items WHERE status = ? ORDER BY buy_date DESC, created_at DESC').all(status);
+    rows = db.prepare(`SELECT items.*, ${thumbnailColumn} FROM items WHERE status = ? ORDER BY buy_date DESC, created_at DESC`).all(status);
   } else if (status === 'sold') {
-    rows = db.prepare('SELECT * FROM items WHERE status = ? ORDER BY sell_date DESC, created_at DESC').all(status);
+    rows = db.prepare(`SELECT items.*, ${thumbnailColumn} FROM items WHERE status = ? ORDER BY sell_date DESC, created_at DESC`).all(status);
   } else if (status === 'returned') {
-    rows = db.prepare('SELECT * FROM items WHERE status = ? ORDER BY return_date DESC, created_at DESC').all(status);
+    rows = db.prepare(`SELECT items.*, ${thumbnailColumn} FROM items WHERE status = ? ORDER BY return_date DESC, created_at DESC`).all(status);
   } else {
     // All items: inventory first, each group sorted by its relevant date
     rows = db.prepare(`
-      SELECT * FROM items
+      SELECT items.*, ${thumbnailColumn} FROM items
       ORDER BY
         CASE WHEN status = 'inventory' THEN 0 ELSE 1 END ASC,
         CASE WHEN status = 'inventory' THEN buy_date
@@ -28,96 +29,143 @@ router.get('/items', (req, res) => {
   res.json(rows);
 });
 
+router.get('/items/:id/photos/:photoId', sendPhoto);
+
 router.get('/items/:id', (req, res) => {
   const row = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ error: 'Not found' });
-  res.json(row);
+  res.json({ ...row, photos: readPhotos(row.id) });
+});
+
+function itemValues(body, existing) {
+  return {
+    barcode: body.barcode || null,
+    name: body.name,
+    description: body.description === undefined ? existing?.description ?? null : body.description || null,
+    image_url: body.image_url || null,
+    category: body.category || null,
+    shelf: body.shelf || null,
+    buy_price: body.buy_price ?? null,
+    buy_date: body.buy_date || null,
+    buy_store: body.buy_store || null,
+    msrp: body.msrp ?? null,
+    sell_price: body.sell_price ?? null,
+    sell_date: body.sell_date || null,
+    shipping_cost: body.shipping_cost || 0,
+    selling_platform: body.selling_platform || null,
+    platform_fee_pct: body.platform_fee_pct || 0,
+    ebay_avg_price: body.ebay_avg_price ?? null,
+    ebay_low_price: body.ebay_low_price ?? null,
+    ebay_high_price: body.ebay_high_price ?? null,
+    status: body.status || 'inventory',
+    notes: body.notes || null,
+    quantity: body.quantity || 1,
+    quantity_sold: body.quantity_sold ?? existing?.quantity_sold ?? 0,
+    return_date: body.return_date === undefined ? existing?.return_date ?? null : body.return_date || null,
+  };
+}
+
+const insertItem = db.prepare(`
+  INSERT INTO items (
+    barcode, name, description, image_url, category, shelf,
+    buy_price, buy_date, buy_store, msrp, sell_price, sell_date,
+    shipping_cost, selling_platform, platform_fee_pct,
+    ebay_avg_price, ebay_low_price, ebay_high_price,
+    status, notes, quantity, quantity_sold, return_date
+  ) VALUES (
+    @barcode, @name, @description, @image_url, @category, @shelf,
+    @buy_price, @buy_date, @buy_store, @msrp, @sell_price, @sell_date,
+    @shipping_cost, @selling_platform, @platform_fee_pct,
+    @ebay_avg_price, @ebay_low_price, @ebay_high_price,
+    @status, @notes, @quantity, @quantity_sold, @return_date
+  )
+`);
+
+const insertItems = db.transaction((item, photos, copies) => {
+  let firstId;
+  for (let index = 0; index < copies; index++) {
+    const id = insertItem.run(item).lastInsertRowid;
+    if (photos?.length) writePhotos(id, photos);
+    firstId ??= id;
+  }
+  return firstId;
+});
+
+function validateItem(body, item) {
+  if (typeof item.name !== 'string' || !item.name.trim()) return 'Name is required.';
+  if (body.quantity_sold !== undefined && (!Number.isSafeInteger(item.quantity_sold) ||
+      item.quantity_sold < 0 || item.quantity_sold > item.quantity)) {
+    return 'Quantity sold must be between zero and the purchase quantity.';
+  }
+  return null;
+}
+
+const importItems = db.transaction(items => items.map(({ item, photos }) => {
+  const id = insertItem.run(item).lastInsertRowid;
+  if (photos?.length) writePhotos(id, photos);
+  return id;
+}));
+
+router.post('/items/import', (req, res) => {
+  const { items } = req.body;
+  if (!Array.isArray(items) || items.length < 1 || items.length > 50) {
+    return res.status(400).json({ error: 'Import between 1 and 50 items at a time.' });
+  }
+  const records = [];
+  for (const [index, body] of items.entries()) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ error: `Item ${index + 1} is invalid.`, index });
+    }
+    const item = itemValues(body);
+    const error = validateItem(body, item) || validatePhotos(body.photos, []);
+    if (error) return res.status(400).json({ error: `Item ${index + 1}: ${error}`, index });
+    records.push({ item, photos: body.photos });
+  }
+  res.status(201).json({ ids: importItems(records) });
 });
 
 router.post('/items', (req, res) => {
-  const {
-    barcode, name, description, image_url, category, shelf,
-    buy_price, buy_date, buy_store, msrp, sell_price, sell_date,
-    shipping_cost, selling_platform, platform_fee_pct,
-    ebay_avg_price, ebay_low_price, ebay_high_price,
-    status, notes, quantity
-  } = req.body;
+  const { photos, copies = 1 } = req.body;
+  if (!Number.isSafeInteger(copies) || copies < 1 || copies > 1000 || (copies > 1 && photos?.length)) {
+    return res.status(400).json({ error: 'Use a quantity of up to 1,000 for separate cards. Photos belong to one item record.' });
+  }
+  const item = itemValues(req.body);
+  const error = validateItem(req.body, item) || validatePhotos(photos, []);
+  if (error) return res.status(400).json({ error });
+  res.status(201).json({ id: insertItems(item, photos, copies) });
+});
 
-  if (!name) return res.status(400).json({ error: 'Name is required' });
+const updateItem = db.prepare(`
+  UPDATE items SET
+    barcode = @barcode, name = @name, description = @description,
+    image_url = @image_url, category = @category, shelf = @shelf,
+    buy_price = @buy_price, buy_date = @buy_date, buy_store = @buy_store,
+    msrp = @msrp,
+    sell_price = @sell_price, sell_date = @sell_date,
+    shipping_cost = @shipping_cost, selling_platform = @selling_platform,
+    platform_fee_pct = @platform_fee_pct,
+    ebay_avg_price = @ebay_avg_price, ebay_low_price = @ebay_low_price,
+    ebay_high_price = @ebay_high_price,
+    status = @status, notes = @notes, quantity = @quantity,
+    quantity_sold = @quantity_sold, return_date = @return_date,
+    updated_at = CURRENT_TIMESTAMP
+  WHERE id = @id
+`);
 
-  const result = db.prepare(`
-    INSERT INTO items (
-      barcode, name, description, image_url, category, shelf,
-      buy_price, buy_date, buy_store, msrp, sell_price, sell_date,
-      shipping_cost, selling_platform, platform_fee_pct,
-      ebay_avg_price, ebay_low_price, ebay_high_price,
-      status, notes, quantity
-    ) VALUES (
-      @barcode, @name, @description, @image_url, @category, @shelf,
-      @buy_price, @buy_date, @buy_store, @msrp, @sell_price, @sell_date,
-      @shipping_cost, @selling_platform, @platform_fee_pct,
-      @ebay_avg_price, @ebay_low_price, @ebay_high_price,
-      @status, @notes, @quantity
-    )
-  `).run({
-    barcode: barcode || null, name,
-    description: description || null, image_url: image_url || null,
-    category: category || null, shelf: shelf || null,
-    msrp: msrp || null,
-    buy_price: buy_price || null, buy_store: buy_store || null,
-    buy_date: buy_date || null, sell_price: sell_price || null,
-    sell_date: sell_date || null, shipping_cost: shipping_cost || 0,
-    selling_platform: selling_platform || null, platform_fee_pct: platform_fee_pct || 0,
-    ebay_avg_price: ebay_avg_price || null, ebay_low_price: ebay_low_price || null,
-    ebay_high_price: ebay_high_price || null,
-    status: status || 'inventory', notes: notes || null,
-    quantity: quantity || 1
-  });
-
-  res.status(201).json({ id: result.lastInsertRowid });
+const updateItemAndPhotos = db.transaction((item, photos, existingPhotos) => {
+  updateItem.run(item);
+  if (photos !== undefined) writePhotos(item.id, photos, existingPhotos);
 });
 
 router.put('/items/:id', (req, res) => {
-  const existing = db.prepare('SELECT id FROM items WHERE id = ?').get(req.params.id);
+  const existing = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Not found' });
-
-  const {
-    barcode, name, description, image_url, category, shelf,
-    buy_price, buy_date, buy_store, msrp, sell_price, sell_date,
-    shipping_cost, selling_platform, platform_fee_pct,
-    ebay_avg_price, ebay_low_price, ebay_high_price,
-    status, notes, quantity
-  } = req.body;
-
-  db.prepare(`
-    UPDATE items SET
-      barcode = @barcode, name = @name, description = @description,
-      image_url = @image_url, category = @category, shelf = @shelf,
-      buy_price = @buy_price, buy_date = @buy_date, buy_store = @buy_store,
-      msrp = @msrp,
-      sell_price = @sell_price, sell_date = @sell_date,
-      shipping_cost = @shipping_cost, selling_platform = @selling_platform,
-      platform_fee_pct = @platform_fee_pct,
-      ebay_avg_price = @ebay_avg_price, ebay_low_price = @ebay_low_price,
-      ebay_high_price = @ebay_high_price,
-      status = @status, notes = @notes, quantity = @quantity,
-      updated_at = CURRENT_TIMESTAMP
-    WHERE id = @id
-  `).run({
-    id: req.params.id,
-    barcode: barcode || null, name, description: description || null,
-    image_url: image_url || null, category: category || null, shelf: shelf || null,
-    buy_price: buy_price || null, buy_date: buy_date || null, buy_store: buy_store || null,
-    msrp: msrp || null,
-    sell_price: sell_price || null, sell_date: sell_date || null,
-    shipping_cost: shipping_cost || 0, selling_platform: selling_platform || null,
-    platform_fee_pct: platform_fee_pct || 0,
-    ebay_avg_price: ebay_avg_price || null, ebay_low_price: ebay_low_price || null,
-    ebay_high_price: ebay_high_price || null,
-    status: status || 'inventory', notes: notes || null,
-    quantity: quantity || 1
-  });
-
+  const { photos } = req.body;
+  const existingPhotos = photos === undefined ? [] : readPhotos(existing.id);
+  const item = itemValues(req.body, existing);
+  const error = validateItem(req.body, item) || validatePhotos(photos, existingPhotos);
+  if (error) return res.status(400).json({ error });
+  updateItemAndPhotos({ ...item, id: existing.id }, photos, existingPhotos);
   res.json({ success: true });
 });
 
