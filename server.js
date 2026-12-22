@@ -3,12 +3,15 @@ const express = require('express');
 const path = require('path');
 
 const VERSION = require('./lib/version');
+const { scheduleImageCache } = require('./lib/item-image-cache');
 const { startBackups } = require('./lib/db'); // requiring lib/db also runs migrations
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 startBackups();
+scheduleImageCache();
+setInterval(scheduleImageCache, 60000).unref();
 
 app.use('/api/items/import', express.json({ limit: '32mb' }));
 app.use(express.json({ limit: '5mb' }));

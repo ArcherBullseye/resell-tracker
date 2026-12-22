@@ -58,10 +58,6 @@
         <div class="stat-label">Revenue</div>
         <div class="stat-value" id="stat-revenue">&#8212;</div>
       </div>
-      <div class="stat-card">
-        <div class="stat-label">Expenses</div>
-        <div class="stat-value profit-neg" id="stat-expenses">&#8212;</div>
-      </div>
       <div class="stat-card highlight">
         <div class="stat-label">Net Profit</div>
         <div class="stat-value" id="stat-profit">&#8212;</div>
@@ -80,6 +76,37 @@
 
     <!-- Items Grid -->
     <main class="items-container">
+      <form id="sold-filters" class="sold-filters" aria-label="Filter sold items" hidden>
+        <div class="form-group">
+          <label for="sold-search">Find sold items</label>
+          <input type="text" id="sold-search" placeholder="Name, barcode, or category" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label for="sold-platform">Platform</label>
+          <select id="sold-platform"><option value="">All platforms</option></select>
+        </div>
+        <div class="form-group">
+          <label for="sold-from">Sold from</label>
+          <input type="date" id="sold-from" />
+        </div>
+        <div class="form-group">
+          <label for="sold-to">Sold through</label>
+          <input type="date" id="sold-to" />
+        </div>
+        <div class="form-group">
+          <label for="sold-sort">Sort by</label>
+          <select id="sold-sort">
+            <option value="recent">Newest sale</option>
+            <option value="oldest">Oldest sale</option>
+            <option value="price-desc">Highest sale price</option>
+            <option value="price-asc">Lowest sale price</option>
+            <option value="profit-desc">Highest profit</option>
+            <option value="profit-asc">Lowest profit</option>
+            <option value="name">Name A–Z</option>
+          </select>
+        </div>
+        <button type="reset" class="btn btn-ghost">Clear</button>
+      </form>
       <div id="items-grid" class="items-grid"></div>
       <div id="empty-state" class="empty-state" style="display:none">
         <div class="empty-icon">&#128205;</div>
@@ -409,6 +436,7 @@
                 <option value="OfferUp" data-fee="12.9">OfferUp (12.9%)</option>
                 <option value="Poshmark" data-fee="20">Poshmark (20%)</option>
                 <option value="Depop" data-fee="3">Depop (~3%)</option>
+                <option value="Vinted" data-fee="0">Vinted (Free)</option>
                 <option value="Etsy" data-fee="6.5">Etsy (6.5%)</option>
                 <option value="Amazon" data-fee="15">Amazon (15%)</option>
                 <option value="Craigslist" data-fee="0">Craigslist (free)</option>
@@ -750,6 +778,7 @@
               <option value="OfferUp" data-fee="12.9">OfferUp (12.9%)</option>
               <option value="Poshmark" data-fee="20">Poshmark (20%)</option>
               <option value="Depop" data-fee="3">Depop (~3%)</option>
+              <option value="Vinted" data-fee="0">Vinted (Free)</option>
               <option value="Etsy" data-fee="6.5">Etsy (6.5%)</option>
               <option value="Amazon" data-fee="15">Amazon (15%)</option>
               <option value="Craigslist" data-fee="0">Craigslist (free)</option>

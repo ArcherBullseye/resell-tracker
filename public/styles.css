@@ -263,9 +263,9 @@ header {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 16px 20px;
-  min-width: 130px;
-  flex: 1;
+  padding: 18px 20px;
+  min-width: 135px;
+  flex: 1 0 135px;
 }
 
 .stat-card.highlight {
@@ -274,7 +274,7 @@ header {
 }
 
 .stat-label { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
-.stat-value { font-size: 22px; font-weight: 700; }
+.stat-value { font-size: 24px; font-weight: 700; }
 
 /* ── Tabs ────────────────────────────────────────────────────────────────── */
 
@@ -396,6 +396,21 @@ header {
   margin: 0 auto;
   padding: 24px;
 }
+
+.sold-filters:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.sold-filters > .form-group { flex: 1 1 135px; min-width: 0; }
+.sold-filters > .form-group:first-child { flex-basis: 210px; }
+.sold-filters > .btn { min-height: 38px; }
 
 .items-grid {
   display: grid;

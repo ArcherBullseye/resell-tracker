@@ -2,13 +2,15 @@ let currentTab = 'inventory';
 let deleteTargetId = null;
 let modalDeleteId = null;
 let allItemsCache = [];
+let soldItems = [];
+let itemListRequest = 0;
 let searchDebounce = null;
 let lastSearchLookup = null;
 let _lastScoring = { fee: '', ship: '' }; // fee/ship at settings-open, to detect changes
 
 const PLATFORM_FEES = {
   'eBay': 13.6, 'Mercari': 3, 'Facebook Marketplace': 0,
-  'OfferUp': 12.9, 'Poshmark': 20, 'Depop': 3, 'Etsy': 6.5,
+  'OfferUp': 12.9, 'Poshmark': 20, 'Depop': 3, 'Vinted': 0, 'Etsy': 6.5,
   'Amazon': 15, 'Craigslist': 0, 'Local Sale': 0, 'Other': 0
 };
 
@@ -18,6 +20,10 @@ document.addEventListener('DOMContentLoaded', () => {
   loadStats();
   loadItems();
   initSearch();
+  const soldFilters = document.getElementById('sold-filters');
+  soldFilters.addEventListener('input', renderSoldItems);
+  soldFilters.addEventListener('submit', event => event.preventDefault());
+  soldFilters.addEventListener('reset', () => setTimeout(renderSoldItems, 0));
 
   // Recalculate profit preview when prices change
   ['sell-price', 'buy-price', 'shipping-cost'].forEach(id => {
@@ -43,7 +49,6 @@ async function loadStats() {
   document.getElementById('stat-inv-value').textContent = fmt(stats.inventoryValue);
   document.getElementById('stat-invested').textContent = fmt(stats.totalInvested);
   document.getElementById('stat-revenue').textContent = fmt(stats.totalRevenue);
-  document.getElementById('stat-expenses').textContent = fmt(stats.totalExpenses || 0);
   const profitEl = document.getElementById('stat-profit');
   profitEl.textContent = fmt(stats.netProfit);
   profitEl.className = 'stat-value ' + (stats.netProfit >= 0 ? 'profit-pos' : 'profit-neg');
@@ -60,8 +65,10 @@ async function loadStats() {
 
 async function loadItems(tab) {
   if (tab) currentTab = tab;
+  const request = ++itemListRequest;
   const status = currentTab === 'all' ? '' : currentTab;
   const items = await api('/api/items' + (status ? `?status=${status}` : ''));
+  if (request !== itemListRequest) return;
 
   if (!status) {
     allItemsCache = items;
@@ -70,26 +77,84 @@ async function loadItems(tab) {
     api('/api/items').then(all => { allItemsCache = all; });
   }
 
-  const grid = document.getElementById('items-grid');
-  const empty = document.getElementById('empty-state');
-
-  if (items.length === 0) {
-    grid.innerHTML = '';
-    empty.style.display = 'block';
+  if (status === 'sold') {
+    soldItems = items;
+    const platform = document.getElementById('sold-platform');
+    const selected = platform.value;
+    const names = [...new Set(items.map(item => item.selling_platform).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    platform.replaceChildren(new Option('All platforms', ''), ...names.map(name => new Option(name, name)));
+    if (names.includes(selected)) platform.value = selected;
+    renderSoldItems();
     return;
   }
 
-  empty.style.display = 'none';
-  grid.innerHTML = items.map(renderCard).join('');
-
-  const inventoryItems = items.filter(i => i.status === 'inventory');
+  renderItemGrid(items, 'No items yet. Click + Add Item to get started.');
+  const inventoryItems = items.filter(item => item.status === 'inventory');
   if (inventoryItems.length) fetchEbayLivePrices(inventoryItems);
 }
 
+function renderItemGrid(items, emptyMessage) {
+  document.getElementById('items-grid').innerHTML = items.map(renderCard).join('');
+  const empty = document.getElementById('empty-state');
+  empty.querySelector('p').textContent = emptyMessage;
+  empty.style.display = items.length ? 'none' : 'block';
+}
+
+function unitProfit(item) {
+  if (item.buy_price == null || item.sell_price == null) return null;
+  const fee = item.sell_price * (item.platform_fee_pct || 0) / 100;
+  return item.sell_price - item.buy_price - (item.shipping_cost || 0) - fee;
+}
+
+function renderSoldItems() {
+  const value = id => document.getElementById(id).value;
+  const query = value('sold-search').trim().toLowerCase();
+  const platform = value('sold-platform');
+  const from = value('sold-from');
+  const to = value('sold-to');
+  const sort = value('sold-sort');
+  const items = soldItems.filter(item => {
+    const matchesQuery = [item.name, item.barcode, item.category].some(field => field?.toLowerCase().includes(query));
+    return matchesQuery && (!platform || item.selling_platform === platform)
+      && (!from || (item.sell_date && item.sell_date >= from))
+      && (!to || (item.sell_date && item.sell_date <= to));
+  });
+  const sortFields = {
+    recent: [item => item.sell_date, -1],
+    oldest: [item => item.sell_date, 1],
+    'price-desc': [item => item.sell_price, -1],
+    'price-asc': [item => item.sell_price, 1],
+    'profit-desc': [unitProfit, -1],
+    'profit-asc': [unitProfit, 1],
+    name: [item => item.name.toLowerCase(), 1],
+  };
+  const [sortValue, direction] = sortFields[sort];
+  items.sort((a, b) => {
+    const left = sortValue(a);
+    const right = sortValue(b);
+    if (left == null || left === '') return right == null || right === '' ? 0 : 1;
+    if (right == null || right === '') return -1;
+    return direction * (typeof left === 'string' ? left.localeCompare(right) : left - right);
+  });
+  renderItemGrid(items, soldItems.length ? 'No sales match these filters.' : 'No sold items yet.');
+}
+
+function showItemImageFallback(image) {
+  const fallback = image.dataset.fallback;
+  if (fallback) {
+    delete image.dataset.fallback;
+    image.src = fallback;
+    return;
+  }
+  image.parentNode.innerHTML = '<div class="item-card-img-placeholder">📦</div>';
+}
+
 function renderCard(item) {
-  const imageUrl = item.image_url || item.thumbnail_url;
+  const imageUrl = item.display_image_url || item.image_url || item.thumbnail_url;
+  const fallbackImage = item.thumbnail_url !== imageUrl ? item.thumbnail_url : '';
   const imgHtml = imageUrl
-    ? `<div><img class="item-card-img" src="${esc(imageUrl)}" alt="${esc(item.name)}" loading="lazy" onerror="this.parentNode.innerHTML='<div class=item-card-img-placeholder>📦</div>'" /></div>`
+    ? `<div><img class="item-card-img" src="${esc(imageUrl)}" alt="${esc(item.name)}" loading="lazy"
+        data-fallback="${esc(fallbackImage)}" onerror="showItemImageFallback(this)" /></div>`
     : `<div class="item-card-img-placeholder">📦</div>`;
 
   const badgeClass = item.status === 'sold' ? 'badge-sold'
@@ -102,9 +167,8 @@ function renderCard(item) {
     : (qty > 1 ? `${qty - qtySold} of ${qty} left` : 'Inventory');
 
   let profitHtml = '';
-  if (item.status !== 'returned' && item.sell_price && item.buy_price) {
-    const fee = item.sell_price * (item.platform_fee_pct || 0) / 100;
-    const profit = item.sell_price - item.buy_price - (item.shipping_cost || 0) - fee;
+  const profit = unitProfit(item);
+  if (item.status !== 'returned' && profit !== null) {
     const cls = profit >= 0 ? 'profit-pos' : 'profit-neg';
     const roi = item.buy_price > 0 ? ((profit / item.buy_price) * 100).toFixed(0) : 0;
     profitHtml = `
@@ -241,6 +305,9 @@ function switchTab(el, tab) {
   const dealsPanel     = document.getElementById('deals-panel');
   const itemsContainer = document.querySelector('.items-container');
 
+  currentTab = tab;
+  itemListRequest++;
+  document.getElementById('sold-filters').hidden = tab !== 'sold';
   analyticsPanel.style.display = tab === 'analytics' ? 'block' : 'none';
   dealsPanel.style.display     = tab === 'deals'     ? 'block' : 'none';
   itemsContainer.style.display = (tab === 'analytics' || tab === 'deals') ? 'none' : '';
@@ -257,24 +324,16 @@ function switchTab(el, tab) {
 }
 
 async function loadAttentionItems() {
-  currentTab = 'attention';
+  const request = ++itemListRequest;
   const items = await api('/api/items?status=inventory');
+  if (request !== itemListRequest) return;
   const now = new Date();
   const aging = items.filter(item => {
     if (!item.buy_date) return false;
     // 20 days: flags items while a 30-day return window is still open
     return Math.round((now - new Date(item.buy_date)) / 86400000) >= 20;
   });
-  const grid = document.getElementById('items-grid');
-  const empty = document.getElementById('empty-state');
-  if (aging.length === 0) {
-    grid.innerHTML = '';
-    empty.querySelector('p').innerHTML = 'All clear — no items have been sitting for 20+ days.';
-    empty.style.display = 'block';
-    return;
-  }
-  empty.style.display = 'none';
-  grid.innerHTML = aging.map(renderCard).join('');
+  renderItemGrid(aging, 'All clear — no items have been sitting for 20+ days.');
 }
 
 async function loadAnalytics() {
@@ -419,7 +478,7 @@ async function loadItemIntoForm(id) {
 
   setNamedOption('selling-platform', item.selling_platform);
 
-  if (item.image_url) previewImage(item.image_url);
+  if (item.image_url) previewImage(item.display_image_url || item.image_url);
 
   document.getElementById('ebay-avg-val').value = item.ebay_avg_price ?? '';
   document.getElementById('ebay-low-val').value = item.ebay_low_price ?? '';
@@ -1199,7 +1258,7 @@ async function performSearch(q) {
 }
 
 function renderSearchRow(item) {
-  const imageUrl = item.image_url || item.thumbnail_url;
+  const imageUrl = item.display_image_url || item.image_url || item.thumbnail_url;
   const thumb = imageUrl
     ? `<img class="sr-thumb" src="${esc(imageUrl)}" alt="" onerror="this.style.display='none'" />`
     : `<div class="sr-thumb-ph">&#128230;</div>`;

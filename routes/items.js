@@ -1,5 +1,6 @@
 const express = require('express');
 const { db } = require('../lib/db');
+const { displayImageColumn, scheduleImageCache, sendCachedImage } = require('../lib/item-image-cache');
 const { readPhotos, validatePhotos, writePhotos, sendPhoto, thumbnailColumn } = require('../lib/item-photos');
 
 const router = express.Router();
@@ -10,15 +11,15 @@ router.get('/items', (req, res) => {
   const { status } = req.query;
   let rows;
   if (status === 'inventory') {
-    rows = db.prepare(`SELECT items.*, ${thumbnailColumn} FROM items WHERE status = ? ORDER BY buy_date DESC, created_at DESC`).all(status);
+    rows = db.prepare(`SELECT items.*, ${displayImageColumn}, ${thumbnailColumn} FROM items WHERE status = ? ORDER BY buy_date DESC, created_at DESC`).all(status);
   } else if (status === 'sold') {
-    rows = db.prepare(`SELECT items.*, ${thumbnailColumn} FROM items WHERE status = ? ORDER BY sell_date DESC, created_at DESC`).all(status);
+    rows = db.prepare(`SELECT items.*, ${displayImageColumn}, ${thumbnailColumn} FROM items WHERE status = ? ORDER BY sell_date DESC, created_at DESC`).all(status);
   } else if (status === 'returned') {
-    rows = db.prepare(`SELECT items.*, ${thumbnailColumn} FROM items WHERE status = ? ORDER BY return_date DESC, created_at DESC`).all(status);
+    rows = db.prepare(`SELECT items.*, ${displayImageColumn}, ${thumbnailColumn} FROM items WHERE status = ? ORDER BY return_date DESC, created_at DESC`).all(status);
   } else {
     // All items: inventory first, each group sorted by its relevant date
     rows = db.prepare(`
-      SELECT items.*, ${thumbnailColumn} FROM items
+      SELECT items.*, ${displayImageColumn}, ${thumbnailColumn} FROM items
       ORDER BY
         CASE WHEN status = 'inventory' THEN 0 ELSE 1 END ASC,
         CASE WHEN status = 'inventory' THEN buy_date
@@ -29,10 +30,11 @@ router.get('/items', (req, res) => {
   res.json(rows);
 });
 
+router.get('/item-images/:id', sendCachedImage);
 router.get('/items/:id/photos/:photoId', sendPhoto);
 
 router.get('/items/:id', (req, res) => {
-  const row = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
+  const row = db.prepare(`SELECT items.*, ${displayImageColumn} FROM items WHERE id = ?`).get(req.params.id);
   if (!row) return res.status(404).json({ error: 'Not found' });
   res.json({ ...row, photos: readPhotos(row.id) });
 });
@@ -121,7 +123,9 @@ router.post('/items/import', (req, res) => {
     if (error) return res.status(400).json({ error: `Item ${index + 1}: ${error}`, index });
     records.push({ item, photos: body.photos });
   }
-  res.status(201).json({ ids: importItems(records) });
+  const ids = importItems(records);
+  scheduleImageCache();
+  res.status(201).json({ ids });
 });
 
 router.post('/items', (req, res) => {
@@ -132,7 +136,9 @@ router.post('/items', (req, res) => {
   const item = itemValues(req.body);
   const error = validateItem(req.body, item) || validatePhotos(photos, []);
   if (error) return res.status(400).json({ error });
-  res.status(201).json({ id: insertItems(item, photos, copies) });
+  const id = insertItems(item, photos, copies);
+  scheduleImageCache();
+  res.status(201).json({ id });
 });
 
 const updateItem = db.prepare(`
@@ -166,6 +172,7 @@ router.put('/items/:id', (req, res) => {
   const error = validateItem(req.body, item) || validatePhotos(photos, existingPhotos);
   if (error) return res.status(400).json({ error });
   updateItemAndPhotos({ ...item, id: existing.id }, photos, existingPhotos);
+  scheduleImageCache();
   res.json({ success: true });
 });
 
@@ -173,6 +180,7 @@ router.delete('/items/:id', (req, res) => {
   const existing = db.prepare('SELECT id FROM items WHERE id = ?').get(req.params.id);
   if (!existing) return res.status(404).json({ error: 'Not found' });
   db.prepare('DELETE FROM items WHERE id = ?').run(req.params.id);
+  scheduleImageCache();
   res.json({ success: true });
 });
 

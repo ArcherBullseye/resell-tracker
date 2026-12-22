@@ -1,6 +1,6 @@
 {
   "name": "resell-tracker",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Retail arbitrage tracker with barcode lookup and eBay price data",
   "main": "server.js",
   "scripts": {
@@ -11,7 +11,8 @@
     "better-sqlite3": "^9.4.3",
     "express": "^4.18.2",
     "node-fetch": "^2.7.0",
-    "dotenv": "^16.4.5"
+    "dotenv": "^16.4.5",
+    "ipaddr.js": "^2.2.0"
   },
   "engines": {
     "node": ">=18"
